@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!default.xml
+!patches/
+!patches/**/*.patch
+!ReceiverCompat.smali
+!build.sh
+!docker-build.sh
+!extract-stock.py
+!integrate-gapps.py
+!patch-motor.py
+!port.py

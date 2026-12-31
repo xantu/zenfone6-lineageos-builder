@@ -1,0 +1,55 @@
+diff --git a/Android.bp b/Android.bp
+index 6579bd3a4f965fd309ae55125ca914831bdf6b93..5fd36cbe0f9caf81014739be1690071d256bf654 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -24,6 +24,9 @@ cc_binary {
+     ] + select(soong_config_variable("qtipower", "interaction_boost"), {
+         true: ["-DINTERACTION_BOOST"],
+         default: [],
++    }) + select(soong_config_variable("qtipower", "disable_hint_sessions"), {
++        true: ["-DDISABLE_HINT_SESSIONS"],
++        default: [],
+     }) + select(soong_config_variable("qtipower", "mode_ext_lib"), {
+         any @ lib: ["-DMODE_EXT"],
+         default: [],
+diff --git a/Power.cpp b/Power.cpp
+index be9a1f61083a24470dfda91c9754b447b342acc8..a5bd1a615d60fce180f7ff1b275447d38f56c4c2 100644
+--- a/Power.cpp
++++ b/Power.cpp
+@@ -258,6 +258,10 @@ ndk::ScopedAStatus Power::createHintSession(int32_t tgid, int32_t uid,
+                                             int64_t durationNanos,
+                                             std::shared_ptr<IPowerHintSession>* _aidl_return) {
+     LOG(INFO) << "Power createHintSession";
++#ifdef DISABLE_HINT_SESSIONS
++    *_aidl_return = nullptr;
++    return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
++#endif
+     if (threadIds.size() == 0) {
+         LOG(ERROR) << "Error: threadIds.size() shouldn't be " << threadIds.size();
+         *_aidl_return = nullptr;
+@@ -275,11 +279,15 @@ ndk::ScopedAStatus Power::createHintSessionWithConfig(
+         return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+     }
+     auto out = createHintSession(tgid, uid, threadIds, durationNanos, _aidl_return);
++    if (!out.isOk()) return out;
+     static_cast<PowerHintSessionImpl*>(_aidl_return->get())->getSessionConfig(config);
+     return out;
+ }
+ 
+ ndk::ScopedAStatus Power::getSessionChannel(int32_t, int32_t, ChannelConfig* _aidl_return) {
++#ifdef DISABLE_HINT_SESSIONS
++    return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
++#endif
+     static AidlMessageQueue<ChannelMessage, SynchronizedReadWrite> stubQueue{20, true};
+     static std::thread stubThread([&] {
+         ChannelMessage data;
+@@ -301,6 +309,9 @@ ndk::ScopedAStatus Power::closeSessionChannel(int32_t, int32_t) {
+ 
+ ndk::ScopedAStatus Power::getHintSessionPreferredRate(int64_t* outNanoseconds) {
+     LOG(INFO) << "Power getHintSessionPreferredRate";
++#ifdef DISABLE_HINT_SESSIONS
++    return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
++#endif
+     *outNanoseconds = getSessionPreferredRate();
+     return ndk::ScopedAStatus::ok();
+ }

@@ -1,0 +1,657 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 639a85ec314c9b80a232b9bead03efc0bb4a5224..06a24baefc0272b9e7ba6532c8f7c5d18f73558e 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -46,6 +46,12 @@
+             android:name="androidx.camera.extensions.impl"
+             android:required="false" />
+ 
++        <activity
++            android:name=".VideoModeActivity"
++            android:exported="false"
++            android:screenOrientation="nosensor"
++            android:theme="@style/Theme.Aperture.Camera" />
++
+         <activity
+             android:name=".CameraActivity"
+             android:clearTaskOnLaunch="true"
+diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+index 5d3c6fad07512f827fd9c99db56c473cc09ff9d2..afa01af5206c5da72933db813f9e86ca829fa479 100644
+--- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
++++ b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+@@ -36,6 +36,7 @@ import android.widget.ImageView
+ import android.widget.Toast
+ import androidx.activity.enableEdgeToEdge
+ import androidx.activity.viewModels
++import androidx.annotation.RequiresApi
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.camera.camera2.interop.CaptureRequestOptions
+ import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+@@ -73,6 +74,7 @@ import coil3.request.error
+ import coil3.request.fallback
+ import coil3.size.Scale
+ import coil3.video.VideoFrameDecoder
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
+ import com.google.android.material.snackbar.Snackbar
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+@@ -432,7 +434,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+         // Set secondary top bar button callbacks
+         aspectRatioButton.setOnClickListener { viewModel.cyclePhotoAspectRatio() }
+         videoQualityButton.setOnClickListener { viewModel.cycleVideoQuality() }
+-        videoFrameRateButton.setOnClickListener { viewModel.cycleVideoFrameRate() }
++        videoFrameRateButton.setOnClickListener {
++            val video = viewModel.cameraConfiguration.replayCache.lastOrNull()
++                    as? CameraConfiguration.Video ?: return@setOnClickListener
++            if (Build.DEVICE == "I01WD" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
++                !viewModel.inSingleCaptureMode.value && !keyguardManager.isKeyguardLocked &&
++                this !is SecureCameraActivity
++            ) {
++                showVideoModes(video)
++            } else {
++                viewModel.cycleVideoFrameRate()
++            }
++        }
+         videoDynamicRangeButton.setOnClickListener { viewModel.cycleVideoDynamicRange() }
+         effectButton.setOnClickListener { viewModel.cycleExtensionMode() }
+         gridButton.setOnClickListener { viewModel.cycleGridMode() }
+@@ -510,6 +523,16 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+ 
+         // Set primary bar button callbacks
+         flipCameraButton.setOnClickListener { viewModel.flipCamera() }
++        if (Build.DEVICE == "I01WD") {
++            flipCameraButton.contentDescription = getString(R.string.flip_camera_angle_description)
++            flipCameraButton.setOnLongClickListener {
++                sendBroadcast(
++                    Intent("com.asus.motorservice.action.WIDGET_BTN_CLICKED")
++                        .setPackage("com.asus.motorservice")
++                )
++                true
++            }
++        }
+ 
+         videoRecordingStateButton.setOnClickListener {
+             viewModel.onVideoRecordingStateButtonPress()
+@@ -632,6 +655,29 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+         }
+     }
+ 
++    @RequiresApi(Build.VERSION_CODES.S)
++    private fun showVideoModes(video: CameraConfiguration.Video) {
++        val rates = video.camera.supportedVideoQualities.getValue(video.videoQuality)
++            .supportedFrameRates.sorted()
++        val modes = VideoModeActivity.modesFor(video.camera.cameraId)
++        val labels = rates.map {
++            "${videoQualityButton.text} · ${getString(R.string.video_framerate_value, it.value)}"
++        } + modes.map { it.label(this) }
++        MaterialAlertDialogBuilder(this)
++            .setTitle(R.string.video_modes)
++            .setItems(labels.toTypedArray()) { _, index ->
++                if (!viewModel.canRestartCamera()) return@setItems
++                if (index < rates.size) {
++                    viewModel.cycleVideoFrameRate(rates[index])
++                } else {
++                    val mode = modes[index - rates.size]
++                    viewModel.cameraController.unbind()
++                    startActivity(mode.intent(this, video.camera.cameraId))
++                }
++            }
++            .show()
++    }
++
+     override fun onDestroy() {
+         // Detach CameraController from ScreenFlashView
+         screenFlashView.setController(null)
+@@ -1544,7 +1590,11 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                             )
+                         )
+                         .setAllowedResolutionMode(
+-                            if (cameraConfiguration.enableHighResolution) {
++                            // The I01WD's 48 MP stream also limits the viewfinder to 10 fps.
++                            if (cameraConfiguration.enableHighResolution &&
++                                (Build.DEVICE != "I01WD" ||
++                                    cameraConfiguration.photoCaptureMode == ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
++                            ) {
+                                 ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE
+                             } else {
+                                 ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION
+diff --git a/app/src/main/java/org/lineageos/aperture/VideoModeActivity.kt b/app/src/main/java/org/lineageos/aperture/VideoModeActivity.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..eae6305ee4212b1a965e57f08c83d14ee35d7c95
+--- /dev/null
++++ b/app/src/main/java/org/lineageos/aperture/VideoModeActivity.kt
+@@ -0,0 +1,397 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.aperture
++
++import android.Manifest
++import android.content.ContentValues
++import android.content.Context
++import android.content.Intent
++import android.content.pm.PackageManager
++import android.hardware.camera2.CameraAccessException
++import android.hardware.camera2.CameraCaptureSession
++import android.hardware.camera2.CameraCharacteristics
++import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession
++import android.hardware.camera2.CameraDevice
++import android.hardware.camera2.CameraManager
++import android.hardware.camera2.CaptureRequest
++import android.hardware.camera2.TotalCaptureResult
++import android.hardware.camera2.params.OutputConfiguration
++import android.hardware.camera2.params.SessionConfiguration
++import android.media.MediaRecorder
++import android.net.Uri
++import android.os.Build
++import android.os.Bundle
++import android.os.SystemClock
++import android.provider.MediaStore
++import android.util.Log
++import android.util.Range
++import android.view.OrientationEventListener
++import android.view.SurfaceHolder
++import android.view.SurfaceView
++import android.widget.Button
++import android.widget.Chronometer
++import android.widget.TextView
++import android.widget.Toast
++import androidx.annotation.RequiresApi
++import androidx.appcompat.app.AppCompatActivity
++import androidx.core.view.isVisible
++import org.lineageos.aperture.models.Rotation
++import org.lineageos.aperture.utils.CameraSoundsUtils
++import org.lineageos.aperture.utils.StorageUtils
++import java.io.IOException
++
++// CameraController cannot bind constrained high-speed sessions. The I01WD also
++// needs the 60 fps range at session creation, not just on the repeating request.
++@RequiresApi(Build.VERSION_CODES.S)
++class VideoModeActivity : AppCompatActivity(R.layout.activity_video_mode), SurfaceHolder.Callback {
++    data class Mode(val width: Int, val fps: Int) {
++        val height = width * 9 / 16
++        val slow = fps > 60
++        val switchable = !slow && (width < 3840 || fps == 30)
++
++        fun label(context: Context) = with(context) {
++            when {
++                slow -> getString(R.string.video_mode_slow, height, fps, fps / 30)
++                switchable -> getString(R.string.video_mode_switchable, height, fps)
++                else -> getString(R.string.video_mode_normal, height, fps)
++            }
++        }
++
++        fun intent(context: Context, cameraId: String) =
++            Intent(context, VideoModeActivity::class.java)
++                .putExtra("camera", cameraId).putExtra("width", width).putExtra("fps", fps)
++    }
++
++    companion object {
++        private const val TAG = "VideoMode"
++
++        fun modesFor(id: String) = buildList {
++            for (width in listOf(3840, 1920, 1280)) {
++                add(Mode(width, 30))
++                if (width < 3840 || id in listOf("0", "1")) add(Mode(width, 60))
++            }
++            if (id in listOf("0", "1")) {
++                add(Mode(1920, 240))
++                add(Mode(1280, 480))
++            }
++        }
++    }
++
++    private val app by lazy { application as ApertureApplication }
++    private val sounds by lazy { CameraSoundsUtils(app.preferencesRepository) }
++    private val cameras by lazy { getSystemService(CameraManager::class.java) }
++    private val preview by lazy { findViewById<SurfaceView>(R.id.videoSurface) }
++    private val record by lazy { findViewById<Button>(R.id.videoRecord) }
++    private val lens by lazy { findViewById<Button>(R.id.videoLens) }
++    private val elapsed by lazy { findViewById<Chronometer>(R.id.videoElapsed) }
++    private lateinit var mode: Mode
++    private lateinit var cameraId: String
++    private var camera: CameraDevice? = null
++    private var session: CameraCaptureSession? = null
++    private var recorder: MediaRecorder? = null
++    private var output: Uri? = null
++    private var recording = false
++    private var pauseStarted = 0L
++    private var rotation = 0
++    private val orientation by lazy {
++        object : OrientationEventListener(this) {
++            override fun onOrientationChanged(angle: Int) {
++                if (angle != ORIENTATION_UNKNOWN) {
++                    rotation = Rotation.fromDegreesInAperture(angle).offset
++                }
++            }
++        }
++    }
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        cameraId = requireNotNull(intent.getStringExtra("camera"))
++        mode = Mode(intent.getIntExtra("width", 0), intent.getIntExtra("fps", 0))
++        require(mode in modesFor(cameraId))
++        val mic = if (withAudio()) R.string.mic_on else R.string.mic_off
++        findViewById<TextView>(R.id.videoModeTitle).text = if (mode.slow) {
++            mode.label(this)
++        } else {
++            "${mode.label(this)}\n${getString(mic)}"
++        }
++        orientation.enable()
++        record.setOnClickListener {
++            if (recording) {
++                record.isEnabled = false
++                lens.isEnabled = false
++                stopRecording()
++                finish()
++            } else {
++                record.isEnabled = false
++                lens.isEnabled = false
++                val delay = if (sounds.playStartVideoRecording()) 500L else 0L
++                record.postDelayed({
++                    if (!isFinishing && !isDestroyed) runCamera {
++                        prepareRecorder()
++                        camera?.let { configure(it) }
++                    }
++                }, delay)
++            }
++        }
++        lens.isVisible = mode.switchable
++        lens.setOnClickListener {
++            lens.isEnabled = false
++            record.isEnabled = false
++            runCamera {
++                if (recording) {
++                    recorder?.pause()
++                    pauseStarted = SystemClock.elapsedRealtime()
++                    elapsed.stop()
++                }
++                // Rear sensors are 0/2; selfie sensors are 1/3. Keep the same orientation.
++                cameraId = when (cameraId) {
++                    "0" -> "2"
++                    "2" -> "0"
++                    "1" -> "3"
++                    else -> "1"
++                }
++                closeCamera()
++                openCamera()
++            }
++        }
++        val width = minOf(mode.width, 1920)
++        preview.holder.setFixedSize(width, width * 9 / 16)
++        preview.holder.addCallback(this)
++    }
++
++    private fun withAudio() = !mode.slow && app.preferencesRepository.videoMicMode.value &&
++        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
++
++    override fun surfaceCreated(holder: SurfaceHolder) = openCamera()
++    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
++    override fun surfaceDestroyed(holder: SurfaceHolder) = finish()
++
++    private fun openCamera() = runCamera {
++        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
++            fail("Camera permission missing")
++            return@runCamera
++        }
++        cameras.openCamera(cameraId, mainExecutor, object : CameraDevice.StateCallback() {
++            override fun onOpened(device: CameraDevice) {
++                if (isFinishing || isDestroyed) {
++                    device.close()
++                    return
++                }
++                camera = device
++                runCamera { configure(device) }
++            }
++
++            override fun onDisconnected(device: CameraDevice) = onError(device, ERROR_CAMERA_DEVICE)
++
++            override fun onError(device: CameraDevice, error: Int) {
++                device.close()
++                if (device.id == cameraId) fail("Camera error $error")
++            }
++        })
++    }
++
++    private fun configure(device: CameraDevice) {
++        val surfaces = listOfNotNull(preview.holder.surface, recorder?.surface)
++        val fps = if (recorder == null) 30 else mode.fps
++        val request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
++            surfaces.forEach { addTarget(it) }
++            set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(fps, fps))
++            set(
++                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
++                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
++            )
++        }.build()
++        val type = if (fps > 60) {
++            SessionConfiguration.SESSION_HIGH_SPEED
++        } else {
++            SessionConfiguration.SESSION_REGULAR
++        }
++        val callback = object : CameraCaptureSession.StateCallback() {
++            override fun onConfigureFailed(s: CameraCaptureSession) {
++                s.close()
++                if (device === camera) fail("Session rejected")
++            }
++
++            override fun onConfigured(s: CameraCaptureSession) {
++                if (device !== camera || isFinishing) {
++                    s.close()
++                    return
++                }
++                session = s
++                runCamera {
++                    if (s is CameraConstrainedHighSpeedCaptureSession) {
++                        // I01WD's HIDL HAL accepts eight frames per 480 fps batch. Sending
++                        // Camera2's full 16-frame list drops entire groups of eight.
++                        val requests = s.createHighSpeedRequestList(request)
++                        val burst = if (fps == 480) requests.take(8) else requests
++                        s.setRepeatingBurst(burst, null, null)
++                    } else {
++                        if (recording) {
++                            s.capture(request, resumeOnFirstFrame, null)
++                        }
++                        s.setRepeatingRequest(request, null, null)
++                    }
++                    if (recorder != null && !recording) {
++                        recorder?.start()
++                        recording = true
++                        elapsed.base = SystemClock.elapsedRealtime()
++                        elapsed.isVisible = true
++                        elapsed.start()
++                        record.setText(R.string.video_mode_stop)
++                    }
++                    record.isEnabled = pauseStarted == 0L
++                    lens.text = getString(
++                        R.string.video_mode_switch, if (cameraId.toInt() < 2) ".7" else "1×"
++                    )
++                    lens.isEnabled = mode.switchable && pauseStarted == 0L
++                }
++            }
++        }
++        device.createCaptureSession(SessionConfiguration(
++            type, surfaces.map { OutputConfiguration(it) }, mainExecutor, callback
++        ).apply { sessionParameters = request })
++    }
++
++    private val resumeOnFirstFrame = object : CameraCaptureSession.CaptureCallback() {
++        override fun onCaptureCompleted(
++            s: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult
++        ) {
++            if (s !== session || isFinishing) return
++            runCamera {
++                recorder?.resume()
++                elapsed.base += SystemClock.elapsedRealtime() - pauseStarted
++                pauseStarted = 0L
++                elapsed.start()
++                record.isEnabled = true
++                lens.isEnabled = true
++            }
++        }
++
++        override fun onCaptureFailed(
++            s: CameraCaptureSession, request: CaptureRequest,
++            failure: android.hardware.camera2.CaptureFailure
++        ) {
++            if (s === session) fail("Lens switch failed: ${failure.reason}")
++        }
++    }
++
++    private fun prepareRecorder() {
++        val options = StorageUtils.getVideoMediaStoreOutputOptions(
++            contentResolver, System.currentTimeMillis(), null
++        )
++        val values = options.contentValues.apply { put(MediaStore.MediaColumns.IS_PENDING, 1) }
++        val uri = contentResolver.insert(options.collectionUri, values)
++            ?: throw IOException("Unable to create video")
++        output = uri
++        val audio = withAudio()
++        val info = cameras.getCameraCharacteristics(cameraId)
++        val front = info[CameraCharacteristics.LENS_FACING] == CameraCharacteristics.LENS_FACING_FRONT
++        val sensor = requireNotNull(info[CameraCharacteristics.SENSOR_ORIENTATION])
++        val video = MediaRecorder(this)
++        recorder = video
++        with(video) {
++            setOnErrorListener { _, what, extra -> fail("Recorder error $what/$extra") }
++            if (audio) setAudioSource(MediaRecorder.AudioSource.CAMCORDER)
++            setVideoSource(MediaRecorder.VideoSource.SURFACE)
++            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
++            setVideoEncoder(MediaRecorder.VideoEncoder.H264)
++            setVideoSize(mode.width, mode.height)
++            setVideoFrameRate(if (mode.slow) 30 else mode.fps)
++            if (mode.slow) setCaptureRate(mode.fps.toDouble())
++            setVideoEncodingBitRate(when (mode.width) {
++                3840 -> if (mode.fps == 60) 64_000_000 else 45_000_000
++                1920 -> if (mode.slow) 12_000_000 else 22_000_000
++                else -> if (mode.slow) 6_000_000 else 12_000_000
++            })
++            if (audio) {
++                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
++                setAudioSamplingRate(48000)
++                setAudioEncodingBitRate(128000)
++            }
++            setOrientationHint((sensor + (if (front) -rotation else rotation) + 360) % 360)
++            val fd = contentResolver.openFileDescriptor(uri, "w")
++                ?: throw IOException("No video descriptor")
++            fd.use {
++                setOutputFile(it.fileDescriptor)
++                prepare()
++            }
++        }
++    }
++
++    private inline fun runCamera(block: () -> Unit) {
++        try {
++            block()
++        } catch (e: CameraAccessException) {
++            fail("Camera unavailable", e)
++        } catch (e: IOException) {
++            fail("Cannot prepare recording", e)
++        } catch (e: RuntimeException) {
++            // MediaRecorder reports native configuration and start failures as RuntimeException.
++            fail("Cannot start video session", e)
++        }
++    }
++
++    private fun fail(message: String, error: Throwable? = null) {
++        Log.e(TAG, message, error)
++        if (!isFinishing) {
++            Toast.makeText(this, R.string.video_mode_error, Toast.LENGTH_LONG).show()
++            finish()
++        }
++    }
++
++    private fun closeCamera() {
++        session?.close()
++        session = null
++        camera?.close()
++        camera = null
++    }
++
++    override fun onPause() {
++        super.onPause()
++        finish()
++        orientation.disable()
++        stopRecording()
++        closeCamera()
++        sounds.release()
++    }
++
++    private fun stopRecording() {
++        val uri = output ?: return
++        output = null
++        elapsed.stop()
++        try {
++            session?.stopRepeating()
++        } catch (e: CameraAccessException) {
++            Log.w(TAG, "Camera disconnected while stopping", e)
++        } catch (e: IllegalStateException) {
++            Log.w(TAG, "Session already closed", e)
++        }
++        var saved = false
++        try {
++            if (recording) {
++                recorder?.stop()
++                saved = true
++                sounds.playStopVideoRecording()
++            }
++        } catch (e: RuntimeException) {
++            Log.e(TAG, "Recorder stopped without a valid clip", e)
++            Toast.makeText(this, R.string.video_mode_save_error, Toast.LENGTH_LONG).show()
++        } finally {
++            recording = false
++            recorder?.release()
++            recorder = null
++        }
++        if (saved) {
++            val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
++            if (contentResolver.update(uri, values, null, null) == 1) {
++                app.mediaRepository.broadcastNewVideo(uri)
++            } else {
++                Toast.makeText(this, R.string.video_mode_save_error, Toast.LENGTH_LONG).show()
++            }
++        } else {
++            contentResolver.delete(uri, null, null)
++        }
++    }
++}
+diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+index 01d2461d0f83593c8331bee34f210775acda00aa..bbdc2b6a801d905c7cf10c9c510ad566abea7d11 100644
+--- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
++++ b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+@@ -78,6 +78,7 @@ import org.lineageos.aperture.models.DistortionCorrectionMode
+ import org.lineageos.aperture.models.EdgeMode
+ import org.lineageos.aperture.models.Event
+ import org.lineageos.aperture.models.FlashMode
++import org.lineageos.aperture.models.FrameRate
+ import org.lineageos.aperture.models.GridMode
+ import org.lineageos.aperture.models.HardwareKey
+ import org.lineageos.aperture.models.HotPixelMode
+@@ -1459,7 +1460,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+     /**
+      * Cycle the video frame rate.
+      */
+-    fun cycleVideoFrameRate() =
++    fun cycleVideoFrameRate(selected: FrameRate? = null) =
+         updateConfiguration<CameraConfiguration.Video> { cameraConfiguration ->
+             val videoQualityInfo = cameraConfiguration.camera.supportedVideoQualities[
+                 cameraConfiguration.videoQuality
+@@ -1467,7 +1468,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+                 "Camera ${cameraConfiguration.camera.cameraId} does not support video quality ${cameraConfiguration.videoQuality}"
+             )
+ 
+-            val videoFrameRate = videoQualityInfo.supportedFrameRates.toList().sorted().next(
++            val videoFrameRate = selected ?: videoQualityInfo.supportedFrameRates.toList().sorted().next(
+                 cameraConfiguration.videoFrameRate
+             )
+ 
+diff --git a/app/src/main/res/layout/activity_video_mode.xml b/app/src/main/res/layout/activity_video_mode.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c89dff3a40b13d97928b801da3c0aea476afc17
+--- /dev/null
++++ b/app/src/main/res/layout/activity_video_mode.xml
+@@ -0,0 +1,73 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The LineageOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<androidx.constraintlayout.widget.ConstraintLayout
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:background="@android:color/black"
++    android:keepScreenOn="true"
++    android:paddingVertical="40dp">
++
++    <TextView
++        android:id="@+id/videoModeTitle"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:gravity="center"
++        android:textAppearance="?attr/textAppearanceTitleMedium"
++        app:layout_constraintTop_toTopOf="parent"
++        app:layout_constraintBottom_toTopOf="@id/videoSurface"
++        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintEnd_toEndOf="parent" />
++
++    <SurfaceView
++        android:id="@+id/videoSurface"
++        android:layout_width="0dp"
++        android:layout_height="0dp"
++        app:layout_constraintDimensionRatio="9:16"
++        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintEnd_toEndOf="parent"
++        app:layout_constraintTop_toBottomOf="@id/videoModeTitle"
++        app:layout_constraintBottom_toTopOf="@id/videoControls" />
++
++    <Chronometer
++        android:id="@+id/videoElapsed"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="12dp"
++        android:background="#B3000000"
++        android:paddingHorizontal="12dp"
++        android:paddingVertical="4dp"
++        android:textColor="@android:color/white"
++        android:visibility="gone"
++        app:layout_constraintTop_toTopOf="@id/videoSurface"
++        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintEnd_toEndOf="parent" />
++
++    <LinearLayout
++        android:id="@+id/videoControls"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:gravity="center"
++        app:layout_constraintTop_toBottomOf="@id/videoSurface"
++        app:layout_constraintBottom_toBottomOf="parent"
++        app:layout_constraintStart_toStartOf="parent"
++        app:layout_constraintEnd_toEndOf="parent">
++
++        <Button
++            android:id="@+id/videoRecord"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:enabled="false"
++            android:text="@string/video_mode_record" />
++        <Button
++            android:id="@+id/videoLens"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_marginStart="16dp"
++            android:enabled="false" />
++    </LinearLayout>
++</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index b4997ebeedefbf97f5b413b23bd41fff5028b7f1..5adb92689763fd0f2407afec18d52891e94af618 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -13,6 +13,7 @@
+     <string name="confirm_button_description">Confirm</string>
+     <string name="flash_button_description">Flash mode</string>
+     <string name="flip_camera_button_description">Flip camera</string>
++    <string name="flip_camera_angle_description">Flip camera. Touch and hold to adjust the angle.</string>
+     <string name="gallery_button_description">Gallery</string>
+     <string name="google_lens_button_description">Open Google Lens</string>
+     <string name="image_view_description">Image preview</string>
+@@ -35,6 +36,15 @@
+     <string name="video_quality_uhd" translatable="false">2160p</string>
+ 
+     <string name="video_framerate_auto">AUTO FPS</string>
++    <string name="video_modes">Video modes</string>
++    <string name="video_mode_switchable">%1$dp · %2$d FPS · Switch lenses</string>
++    <string name="video_mode_slow">%1$dp · %2$d FPS · %3$d× slow motion, silent</string>
++    <string name="video_mode_normal">%1$dp · %2$d FPS</string>
++    <string name="video_mode_switch">Switch to %1$s</string>
++    <string name="video_mode_record">Record</string>
++    <string name="video_mode_stop">Stop</string>
++    <string name="video_mode_error">Video session interrupted. Check the saved clip or try another mode.</string>
++    <string name="video_mode_save_error">Could not save video</string>
+     <string name="video_framerate_value"><xliff:g example="60" id="fps">%d</xliff:g> FPS</string>
+ 
+     <string name="effect_none">NONE</string>

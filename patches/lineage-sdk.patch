@@ -1,0 +1,83 @@
+diff --git a/sdk/src/java/lineageos/providers/LineageSettings.java b/sdk/src/java/lineageos/providers/LineageSettings.java
+index ca9b4e13739bdc6b15fc4b753036803a0de43694..d1888550ba39afe70cbb18b9bdf49bb03fa43f33 100644
+--- a/sdk/src/java/lineageos/providers/LineageSettings.java
++++ b/sdk/src/java/lineageos/providers/LineageSettings.java
+@@ -6,6 +6,7 @@
+ 
+ package lineageos.providers;
+ 
++import android.content.ComponentName;
+ import android.content.ContentResolver;
+ import android.content.IContentProvider;
+ import android.database.Cursor;
+@@ -1223,16 +1224,17 @@ public final class LineageSettings {
+ 
+         /**
+          * Action to perform when the assistant (search) key is pressed. (Default is 3)
+-         * (See KEY_HOME_LONG_PRESS_ACTION for valid values)
++         * As KEY_HOME_LONG_PRESS_ACTION, plus 15 to open the selected app.
+          */
+         public static final String KEY_ASSIST_ACTION = "key_assist_action";
+ 
+         /** @hide */
+         public static final Validator KEY_ASSIST_ACTION_VALIDATOR =
+-                sHardwareKeyActionvalidator;
++                new InclusiveIntegerRangeValidator(0, 15);
+ 
+         /**
+          * Action to perform when the assistant (search) key is long-pressed. (Default is 4)
++         * As KEY_ASSIST_ACTION, including 15 to open the selected app.
+          * (Default can be configured via config_longPressOnAssistBehavior)
+          * (See KEY_HOME_LONG_PRESS_ACTION for valid values)
+          */
+@@ -1240,7 +1242,7 @@ public final class LineageSettings {
+ 
+         /** @hide */
+         public static final Validator KEY_ASSIST_LONG_PRESS_ACTION_VALIDATOR =
+-                sHardwareKeyActionvalidator;
++                KEY_ASSIST_ACTION_VALIDATOR;
+ 
+         /**
+          * Action to perform when the app switch key is pressed. (Default is 2)
+@@ -2772,6 +2774,12 @@ public final class LineageSettings {
+          */
+         public static final String RECENTS_LONG_PRESS_ACTIVITY = "recents_long_press_activity";
+ 
++        /** Launcher component for a short press of the assist key. @hide */
++        public static final String ASSIST_PRESS_ACTIVITY = "assist_press_activity";
++
++        /** Launcher component for a long press of the assist key. @hide */
++        public static final String ASSIST_LONG_PRESS_ACTIVITY = "assist_long_press_activity";
++
+         /**
+          * What happens when the user presses the Home button when the
+          * phone is ringing.<br/>
+@@ -3033,6 +3041,10 @@ public final class LineageSettings {
+         public static final Map<String, Validator> VALIDATORS =
+                 new ArrayMap<String, Validator>();
+         static {
++            Validator launcherActivity = value -> value != null
++                    && ComponentName.unflattenFromString(value) != null;
++            VALIDATORS.put(ASSIST_PRESS_ACTIVITY, launcherActivity);
++            VALIDATORS.put(ASSIST_LONG_PRESS_ACTIVITY, launcherActivity);
+             VALIDATORS.put(BERRY_BLACK_THEME, BERRY_BLACK_THEME_VALIDATOR);
+             VALIDATORS.put(GESTURE_BACK_EXCLUDE_TOP, GESTURE_BACK_EXCLUDE_TOP_VALIDATOR);
+             VALIDATORS.put(NETWORK_TRAFFIC_MODE, NETWORK_TRAFFIC_MODE_VALIDATOR);
+diff --git a/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java b/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
+index 6ccd834f7aec4e34ca30213a6c23c02c30bf4299..138c4fcad85337879cf4ce1bb5bb736192609e84 100644
+--- a/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
++++ b/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
+@@ -29,10 +29,11 @@ public class DeviceKeysConstants {
+         PLAY_PAUSE_MUSIC,
+         SCREENSHOT,
+         PARTIAL_SCREENSHOT,
+-        CYCLE_RINGER_MODE;
++        CYCLE_RINGER_MODE,
++        LAUNCH_APP;
+ 
+         public static Action fromIntSafe(int id) {
+-            if (id < NOTHING.ordinal() || id > Action.values().length) {
++            if (id < NOTHING.ordinal() || id >= Action.values().length) {
+                 return NOTHING;
+             }
+             return Action.values()[id];

@@ -1,0 +1,54 @@
+diff --git a/build/soong/Android.bp b/build/soong/Android.bp
+index 237f7aa17aed08004ec7af61b7a58ef2c028e99f..aec86a2c8299d52a0f7e698ff2ac956fc94c93d0 100644
+--- a/build/soong/Android.bp
++++ b/build/soong/Android.bp
+@@ -31,7 +31,7 @@ lineage_generator {
+          "    gzip -d $(genDir)/kernel-uapi-headers.tar.gz; " +
+          "    tar -xf $(genDir)/kernel-uapi-headers.tar -C $(genDir); " +
+          "else " +
+-         "    $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install; " +
++         "    $(PATH_OVERRIDE_SOONG) $(KERNEL_MAKE_CMD) $(KERNEL_MAKE_FLAGS) -C $(TARGET_KERNEL_SOURCE) O=$(KERNEL_BUILD_OUT_PREFIX)$(genDir) ARCH=$(KERNEL_ARCH) $(KERNEL_CROSS_COMPILE) headers_install || exit 1; " +
+          "fi; " +
+          "vendor/lineage/tools/clean_headers.sh $(KERNEL_BUILD_OUT_PREFIX)$(genDir))",
+ 
+diff --git a/config/BoardConfigKernel.mk b/config/BoardConfigKernel.mk
+index e47be972eb1480d368680a6d0c51aeb4e3f82467..5ef9317853cfceb34b0bd48f6a5db3749efdd30c 100644
+--- a/config/BoardConfigKernel.mk
++++ b/config/BoardConfigKernel.mk
+@@ -137,7 +137,7 @@ endif
+ KERNEL_MAKE_FLAGS += HOSTCFLAGS="$(KERNEL_HOST_C_LD_FLAGS_SYSROOT) -I$(BUILD_TOP)/prebuilts/kernel-build-tools/linux-x86/include"
+ KERNEL_MAKE_FLAGS += HOSTLDFLAGS="$(KERNEL_HOST_C_LD_FLAGS_SYSROOT) -Wl,-rpath,$(BUILD_TOP)/prebuilts/kernel-build-tools/linux-x86/lib64 -L $(BUILD_TOP)/prebuilts/kernel-build-tools/linux-x86/lib64 -fuse-ld=lld --rtlib=compiler-rt"
+ 
+-TOOLS_PATH_OVERRIDE += PATH=$(BUILD_TOP)/prebuilts/tools-lineage/$(HOST_PREBUILT_TAG)/bin:$(BUILD_TOP)/prebuilts/build-tools/$(HOST_PREBUILT_TAG)/bin:$(TARGET_KERNEL_CLANG_PATH)/bin:$(BUILD_TOP)/prebuilts/rust-toolchain/$(HOST_PREBUILT_TAG)/$(TARGET_KERNEL_RUST_VERSION)/bin:$(BUILD_TOP)/prebuilts/clang-tools/$(HOST_PREBUILT_TAG)/bin:$$PATH
++TOOLS_PATH_OVERRIDE += PATH=$(TARGET_KERNEL_CLANG_PATH)/bin:$(BUILD_TOP)/prebuilts/tools-lineage/$(HOST_PREBUILT_TAG)/bin:$(BUILD_TOP)/prebuilts/build-tools/$(HOST_PREBUILT_TAG)/bin:$(BUILD_TOP)/prebuilts/rust-toolchain/$(HOST_PREBUILT_TAG)/$(TARGET_KERNEL_RUST_VERSION)/bin:$(BUILD_TOP)/prebuilts/clang-tools/$(HOST_PREBUILT_TAG)/bin:$$PATH
+ 
+ # Set DTBO image locations so the build system knows to build them
+ ifneq (,$(filter true, $(TARGET_NEEDS_DTBOIMAGE) $(BOARD_KERNEL_SEPARATED_DTBO)))
+diff --git a/tools/clean_headers.sh b/tools/clean_headers.sh
+index 3a12160ca13e86048391c781787331ed913e93d9..1f97e3db8e44ed1b495fc9c88204a65300be2fa7 100755
+--- a/tools/clean_headers.sh
++++ b/tools/clean_headers.sh
+@@ -7,3 +7,23 @@ export ANDROID_BUILD_TOP="$PWD"
+     "$1/usr/include/asm/signal.h" \
+     "$1/usr/include/asm-generic/signal.h" \
+     "$1/usr/include/linux/eventpoll.h"
++
++python3 - "$1/usr/include/linux/sched/types.h" <<'PY'
++import re
++import sys
++
++path = sys.argv[1]
++try:
++    with open(path, "r", encoding="utf-8") as f:
++        data = f.read()
++except FileNotFoundError:
++    sys.exit(0)
++
++data = re.sub(
++    r"(?m)^struct sched_param \{\n\tint sched_priority;\n\};\n\n",
++    "",
++    data,
++)
++with open(path, "w", encoding="utf-8") as f:
++    f.write(data)
++PY

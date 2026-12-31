@@ -1,0 +1,54 @@
+diff --git a/context.go b/context.go
+index 790c2d28dacc96fc574cccf2687db47fedd30fa7..9c849916f50bff629403342b12e5d93a90d0d455 100644
+--- a/context.go
++++ b/context.go
+@@ -270,12 +270,12 @@ type SourceRootDirs struct {
+ 
+ func (dirs *SourceRootDirs) Add(names ...string) {
+ 	dirs.dirs = append(dirs.dirs, names...)
+-}
+-
+-func (dirs *SourceRootDirs) SourceRootDirAllowed(path string) (bool, string) {
+ 	sort.Slice(dirs.dirs, func(i, j int) bool {
+ 		return len(dirs.dirs[i]) < len(dirs.dirs[j])
+ 	})
++}
++
++func (dirs *SourceRootDirs) SourceRootDirAllowed(path string) (bool, string) {
+ 	last := len(dirs.dirs)
+ 	for i := range dirs.dirs {
+ 		// iterate from longest paths (most specific)
+diff --git a/context_test.go b/context_test.go
+index 27a44dc081cd891725c0ed088fd90eb76eae2c98..31d016f994bdc18249b447fe21fa3ae64a60cdf1 100644
+--- a/context_test.go
++++ b/context_test.go
+@@ -1352,6 +1352,29 @@ func TestSourceRootDirAllowed(t *testing.T) {
+ 	}
+ }
+ 
++func TestSourceRootDirAllowedConcurrent(t *testing.T) {
++	dirs := SourceRootDirs{}
++	dirs.Add("hardware/interfaces", "-device/google")
++	dirs.Add("device/google/cuttlefish/apex/keys", "-device/generic")
++
++	var wg sync.WaitGroup
++	for i := 0; i < 32; i++ {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			for j := 0; j < 100; j++ {
++				if allowed, prefix := dirs.SourceRootDirAllowed("device/google/cuttlefish/build/Android.bp"); allowed || prefix != "device/google" {
++					t.Errorf("excluded path: allowed=%v, prefix=%q", allowed, prefix)
++				}
++				if allowed, prefix := dirs.SourceRootDirAllowed("device/google/cuttlefish/apex/keys/Android.bp"); !allowed || prefix != "device/google/cuttlefish/apex/keys" {
++					t.Errorf("included path: allowed=%v, prefix=%q", allowed, prefix)
++				}
++			}
++		}()
++	}
++	wg.Wait()
++}
++
+ func TestSourceRootDirs(t *testing.T) {
+ 	root_foo_bp := `
+ 	foo_module {

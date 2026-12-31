@@ -1,0 +1,147 @@
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 955324bdf1450fea0ec0b736cbc46c2fc41083f3..4e3409b753205f23d0ad7b56865b0b134ffb6610 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -238,6 +238,8 @@
+     <string name="hardware_keys_action_voice_search">Voice search</string>
+     <string name="hardware_keys_action_in_app_search">In-app search</string>
+     <string name="hardware_keys_action_launch_camera">Launch camera</string>
++    <string name="hardware_keys_action_launch_app">Open app</string>
++    <string name="hardware_keys_app_unavailable">App unavailable. Choose another app.</string>
+     <string name="hardware_keys_action_sleep">Turn screen off</string>
+     <string name="hardware_keys_action_last_app">Last app</string>
+     <string name="hardware_keys_action_split_screen">Split screen</string>
+diff --git a/src/org/lineageos/lineageparts/input/ButtonSettings.java b/src/org/lineageos/lineageparts/input/ButtonSettings.java
+index 47b6dafee2e08d9cae5b4c62a03323644a05157a..418d5a29bdb7a763c5bc289adb6a6f65d179b36d 100644
+--- a/src/org/lineageos/lineageparts/input/ButtonSettings.java
++++ b/src/org/lineageos/lineageparts/input/ButtonSettings.java
+@@ -12,10 +12,14 @@ import static com.android.systemui.shared.recents.utilities.Utilities.isLargeScr
+ 
+ import static org.lineageos.internal.util.DeviceKeysConstants.*;
+ 
++import android.app.Activity;
++import android.content.ComponentName;
+ import android.content.ContentResolver;
+ import android.content.Context;
++import android.content.Intent;
+ import android.content.SharedPreferences;
+ import android.content.om.IOverlayManager;
++import android.content.pm.PackageManager;
+ import android.content.res.Resources;
+ import android.os.Bundle;
+ import android.os.Handler;
+@@ -30,6 +34,8 @@ import android.view.Display;
+ import android.view.IWindowManager;
+ import android.view.WindowManagerGlobal;
+ 
++import androidx.activity.result.ActivityResultLauncher;
++import androidx.activity.result.contract.ActivityResultContracts;
+ import androidx.preference.ListPreference;
+ import androidx.preference.Preference;
+ import androidx.preference.PreferenceCategory;
+@@ -116,6 +122,8 @@ public class ButtonSettings extends SettingsPreferenceFragment
+     private ListPreference mMenuLongPressAction;
+     private ListPreference mAssistPressAction;
+     private ListPreference mAssistLongPressAction;
++    private final ActivityResultLauncher<Intent> mAssistPicker = registerAppPicker(false);
++    private final ActivityResultLauncher<Intent> mAssistLongPicker = registerAppPicker(true);
+     private ListPreference mAppSwitchPressAction;
+     private ListPreference mAppSwitchLongPressAction;
+     private SwitchPreferenceCompat mCameraWakeScreen;
+@@ -498,11 +506,12 @@ public class ButtonSettings extends SettingsPreferenceFragment
+         }
+ 
+         if (hasAssistKey) {
+-            mAssistPressAction.setEntries(actionEntries);
+-            mAssistPressAction.setEntryValues(actionValues);
+-
+-            mAssistLongPressAction.setEntries(actionEntries);
+-            mAssistLongPressAction.setEntryValues(actionValues);
++            entries.add(getString(R.string.hardware_keys_action_launch_app));
++            values.add(Integer.toString(Action.LAUNCH_APP.ordinal()));
++            for (ListPreference pref : List.of(mAssistPressAction, mAssistLongPressAction)) {
++                pref.setEntries(entries.toArray(new String[0]));
++                pref.setEntryValues(values.toArray(new String[0]));
++            }
+         }
+ 
+         if (hasAppSwitchKey) {
+@@ -533,6 +542,9 @@ public class ButtonSettings extends SettingsPreferenceFragment
+     public void onResume() {
+         super.onResume();
+ 
++        updateAppSummary(mAssistPressAction, LineageSettings.Secure.ASSIST_PRESS_ACTIVITY);
++        updateAppSummary(mAssistLongPressAction, LineageSettings.Secure.ASSIST_LONG_PRESS_ACTIVITY);
++
+         // Power button ends calls.
+         if (mPowerEndCall != null) {
+             final int incallPowerBehavior = Settings.Secure.getInt(getContentResolver(),
+@@ -554,6 +566,50 @@ public class ButtonSettings extends SettingsPreferenceFragment
+         }
+     }
+ 
++    private ActivityResultLauncher<Intent> registerAppPicker(boolean longPress) {
++        return registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
++                result -> {
++                    if (result.getResultCode() != Activity.RESULT_OK) return;
++                    Intent data = result.getData();
++                    ComponentName component = data == null ? null : data.getComponent();
++                    if (component == null) {
++                        Log.w(TAG, "App picker returned no launcher activity");
++                        return;
++                    }
++                    String target = longPress ? LineageSettings.Secure.ASSIST_LONG_PRESS_ACTIVITY
++                            : LineageSettings.Secure.ASSIST_PRESS_ACTIVITY;
++                    String key = longPress ? LineageSettings.System.KEY_ASSIST_LONG_PRESS_ACTION
++                            : LineageSettings.System.KEY_ASSIST_ACTION;
++                    if (!LineageSettings.Secure.putString(getContentResolver(), target,
++                            component.flattenToString()) || !LineageSettings.System.putInt(
++                            getContentResolver(), key, Action.LAUNCH_APP.ordinal())) {
++                        Log.e(TAG, "Failed to save assist key app");
++                        return;
++                    }
++                    ListPreference pref = longPress ? mAssistLongPressAction : mAssistPressAction;
++                    pref.setValue(Integer.toString(Action.LAUNCH_APP.ordinal()));
++                    updateAppSummary(pref, target);
++                });
++    }
++
++    private void updateAppSummary(ListPreference pref, String target) {
++        if (pref == null || !Integer.toString(Action.LAUNCH_APP.ordinal()).equals(pref.getValue())) {
++            return;
++        }
++        String value = LineageSettings.Secure.getString(getContentResolver(), target);
++        ComponentName component = value == null ? null : ComponentName.unflattenFromString(value);
++        if (component != null) {
++            PackageManager pm = requireContext().getPackageManager();
++            try {
++                pref.setSummary(pm.getActivityInfo(component, 0).loadLabel(pm));
++                return;
++            } catch (PackageManager.NameNotFoundException e) {
++                Log.w(TAG, "Selected assist key app is unavailable", e);
++            }
++        }
++        pref.setSummary(R.string.hardware_keys_app_unavailable);
++    }
++
+     private ListPreference initList(String key, Action value) {
+         return initList(key, value.ordinal());
+     }
+@@ -583,6 +639,17 @@ public class ButtonSettings extends SettingsPreferenceFragment
+ 
+     @Override
+     public boolean onPreferenceChange(Preference preference, Object newValue) {
++        if ((preference == mAssistPressAction || preference == mAssistLongPressAction)
++                && Integer.toString(Action.LAUNCH_APP.ordinal()).equals(newValue)) {
++            Intent picker = new Intent(Intent.ACTION_PICK_ACTIVITY)
++                    .setPackage("com.android.settings")
++                    .putExtra(Intent.EXTRA_TITLE, getString(R.string.hardware_keys_action_launch_app))
++                    .putExtra(Intent.EXTRA_INTENT,
++                            new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER));
++            (preference == mAssistPressAction ? mAssistPicker : mAssistLongPicker).launch(picker);
++            // Commit only after a selection; cancelling keeps the existing action.
++            return false;
++        }
+         if (preference == mBackLongPressAction ||
+                 preference == mNavigationBackLongPressAction) {
+             handleListChange((ListPreference) preference, newValue,

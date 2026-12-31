@@ -1,0 +1,99 @@
+diff --git a/services/core/java/com/android/server/notification/NotificationAttentionHelper.java b/services/core/java/com/android/server/notification/NotificationAttentionHelper.java
+index 912d0a14088b862505c870d36408ec6c1e014b15..d2b815918f4e56fa8cc41e0ef4f90de331df35db 100644
+--- a/services/core/java/com/android/server/notification/NotificationAttentionHelper.java
++++ b/services/core/java/com/android/server/notification/NotificationAttentionHelper.java
+@@ -57,6 +57,7 @@ import android.media.IRingtonePlayer;
+ import android.media.RingtoneManager;
+ import android.net.Uri;
+ import android.os.Binder;
++import android.os.Process;
+ import android.os.RemoteException;
+ import android.os.SystemProperties;
+ import android.os.UserHandle;
+@@ -1174,18 +1175,20 @@ public final class NotificationAttentionHelper {
+             return false;
+         }
+ 
+-        if (mUserPresent) {
+-            return false;
+-        }
+-
+         // device lacks light
+         if (!mHasLight && mPriorityNotificationLight == null) {
+             return false;
+         }
+-        // Forced on
+-        // Used by LineageParts light picker
+-        // eg to allow selecting battery light color when notification led is turned off.
+-        if (isLedForcedOn(record)) {
++        boolean forced = isLedForcedOn(record);
++        if (mUserPresent) {
++            // LineageParts previews colors even with screen-on lights disabled.
++            boolean preview = forced && UserHandle.getAppId(record.getSbn().getUid())
++                    == Process.SYSTEM_UID;
++            if (!mHasLight || !(preview || mLineageNotificationLights.showLightsScreenOn())) {
++                return false;
++            }
++        }
++        if (forced) {
+             return true;
+         }
+         // user turned lights off globally
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae561d5bc1bf4310de92333acfdafe0b32c..a8623792afa557dc273e664aa6af8379a68b9ad4 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -149,6 +149,7 @@ import android.content.IntentFilter;
+ import android.content.PermissionChecker;
+ import android.content.pm.ActivityInfo;
+ import android.content.pm.ApplicationInfo;
++import android.content.pm.LauncherApps;
+ import android.content.pm.PackageManager;
+ import android.content.pm.ResolveInfo;
+ import android.content.res.Configuration;
+@@ -1789,6 +1790,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             if (mAssistPressAction != Action.APP_SWITCH) {
+                 cancelPreloadRecentApps();
+             }
++            if (mAssistPressAction == Action.LAUNCH_APP) {
++                launchAssistKeyApp(LineageSettings.Secure.ASSIST_PRESS_ACTIVITY);
++                return;
++            }
+             long now = SystemClock.uptimeMillis();
+             KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
+                     KeyEvent.KEYCODE_ASSIST, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+@@ -1811,11 +1816,34 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                     KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
+ 
+             performLongPressHapticFeedback(mAssistLongPressAction, "Assist - Long Press");
++            if (mAssistLongPressAction == Action.LAUNCH_APP) {
++                launchAssistKeyApp(LineageSettings.Secure.ASSIST_LONG_PRESS_ACTIVITY);
++                return;
++            }
+             performKeyAction(mAssistLongPressAction, event,
+                     AssistUtils.INVOCATION_TYPE_ASSIST_BUTTON);
+         }
+     }
+ 
++    private void launchAssistKeyApp(String setting) {
++        if (!isUserSetupComplete()) return;
++        final int userId = mCurrentUserId;
++        final String value = LineageSettings.Secure.getStringForUser(
++                mContext.getContentResolver(), setting, userId);
++        final ComponentName component = value == null ? null : ComponentName.unflattenFromString(value);
++        if (component == null) {
++            Slog.w(TAG, "No launcher activity configured for " + setting);
++            return;
++        }
++        try {
++            // Recheck that the component is still an exported launcher entry for this user.
++            mContext.getSystemService(LauncherApps.class).startMainActivity(
++                    component, UserHandle.of(userId), null, null);
++        } catch (ActivityNotFoundException | SecurityException e) {
++            Slog.w(TAG, "Selected assist key app is no longer available", e);
++        }
++    }
++
+     private void sleepPress() {
+         if (mShortPressOnSleepBehavior == SHORT_PRESS_SLEEP_GO_TO_SLEEP_AND_GO_HOME) {
+             launchHomeFromHotKey(DEFAULT_DISPLAY, false /* awakenDreams */,
