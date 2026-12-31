@@ -79,16 +79,18 @@ if [[ $mode == managed ]]; then
     if [[ $(git -C "$port" rev-parse HEAD) != "$(git -C "$port" rev-parse origin/main)" ]]; then
         git -C "$port" merge-base --is-ancestor HEAD origin/main
         if [[ -d .repo && ! -e .i01wd-syncing ]]; then
-            apk=I01WD/proprietary/priv-app/MotorService/MotorService.apk
-            staged=$(git -C vendor/asus diff --cached --name-only -- "$apk")
-            if [[ -n $staged ]]; then
-                echo "MotorService has staged changes; refusing to update this checkout" >&2
-                exit 1
-            fi
-            motor_changes=$(git -C vendor/asus diff --name-only -- "$apk")
-            if [[ -n $motor_changes ]]; then
-                (motor_tools; python3 "$port/patch-motor.py" --reuse)
-                git -C vendor/asus restore --source=HEAD --worktree -- "$apk"
+            if [[ -e vendor/asus/.git ]]; then
+                apk=I01WD/proprietary/priv-app/MotorService/MotorService.apk
+                staged=$(git -C vendor/asus diff --cached --name-only -- "$apk")
+                if [[ -n $staged ]]; then
+                    echo "MotorService has staged changes; refusing to update this checkout" >&2
+                    exit 1
+                fi
+                motor_changes=$(git -C vendor/asus diff --name-only -- "$apk")
+                if [[ -n $motor_changes ]]; then
+                    (motor_tools; python3 "$port/patch-motor.py" --reuse)
+                    git -C vendor/asus restore --source=HEAD --worktree -- "$apk"
+                fi
             fi
             python3 "$port/port.py" unapply --resume
         fi
@@ -98,6 +100,25 @@ if [[ $mode == managed ]]; then
     if [[ ! -d .repo || -e .i01wd-syncing ]]; then
         git ls-remote --exit-code https://github.com/xantu/android_kernel_asus_sm8150 refs/heads/zs630kl >/dev/null
         touch .i01wd-syncing
+        if [[ -f .repo/project.list ]] && grep -Fxq vendor/asus .repo/project.list \
+                && [[ -e vendor/asus/.git ]]; then
+            legacy=/work/legacy-vendor-asus
+            if [[ -e $legacy || -L $legacy ]]; then
+                echo "Move $legacy aside before migrating the old vendor checkout" >&2
+                exit 1
+            fi
+            gitdir=
+            if [[ -L vendor/asus/.git ]]; then
+                gitdir=$(readlink -f vendor/asus/.git)
+                [[ -d $gitdir ]] || { echo "Invalid legacy Git directory: $gitdir" >&2; exit 1; }
+                ln -sfn "$gitdir" vendor/asus/.git
+            fi
+            mv vendor/asus "$legacy"
+            if [[ -n $gitdir ]]; then
+                ln -sfn "$(realpath --relative-to="$legacy" "$gitdir")" "$legacy/.git"
+            fi
+            echo "Preserved the previous vendor checkout at $legacy"
+        fi
         repo init -u "file://$port" -b refs/heads/main --depth=1 \
             --partial-clone --clone-filter=blob:none --git-lfs --no-clone-bundle
         cmp "$port/default.xml" .repo/manifests/default.xml
@@ -131,7 +152,7 @@ python3 "$port/extract-stock.py" /stock.zip
 export TARGET_UNOFFICIAL_BUILD_ID="docker$(date -u +%Y%m%d%H%M%S)"
 bash "$port/build.sh" android-smali smali-baksmali zipalign
 motor_tools
-python3 "$port/patch-motor.py" --reuse
+python3 "$port/patch-motor.py"
 bash "$port/build.sh" bacon
 
 product=out/target/product/I01WD

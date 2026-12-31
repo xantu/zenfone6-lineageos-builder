@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare I01WD vendor inputs from the original ASUS WW-18.0610.2106.156 ZIP."""
+"""Prepare I01WD system and vendor inputs from ASUS WW-18.0610.2106.156."""
 
 import argparse
 import hashlib
@@ -14,6 +14,7 @@ import zipfile
 
 STOCK = "69b14a70b3daa3ee1bd0c66dd81da3847250f9df85ce5d7cf1fbc2705b6a1c01"
 VENDOR = "c7cea1dce3c938d7158403a6b325ed677b99dfcd31e0ddcb404623074e2d7d58"
+SYSTEM = "03991b46660f5b55284f4c8d6b72a92b03a5bd72ee206d76bf340e35fb8acabf"
 HEADER = struct.Struct(">4sQQI")
 
 
@@ -24,7 +25,18 @@ def verify(path, expected):
         raise SystemExit(f"{path}: expected SHA-256 {expected}, got {digest}")
 
 
-def extract_vendor(stock, work):
+def dump_image(image, source, destination):
+    # debugfs may return zero despite dump errors. Non-root chown failures are
+    # expected because Android assigns ownership during image packaging.
+    dump = subprocess.run(["debugfs", "-R", f"rdump {source} {destination}", image],
+                          stderr=subprocess.PIPE, text=True, check=True)
+    for line in dump.stderr.splitlines():
+        if not line.startswith(("debugfs ", "rdump: Operation not permitted while changing ownership of ",
+                                "dump_file: Operation not permitted while changing ownership of ")):
+            raise SystemExit(f"debugfs: {line}")
+
+
+def extract_stock(stock, work):
     payload = work / "payload.bin"
     with zipfile.ZipFile(stock) as ota, ota.open("payload.bin") as src, payload.open("wb") as dst:
         magic, version, size, signature_size = HEADER.unpack(src.read(HEADER.size))
@@ -42,20 +54,21 @@ def extract_vendor(stock, work):
         shutil.copyfileobj(src, dst, 1024 * 1024)
 
     subprocess.run(["prebuilts/extract-tools/linux-x86/bin/ota_extractor",
-                    f"--payload={payload}", "--partitions=vendor", f"--output_dir={work}"],
+                    f"--payload={payload}", "--partitions=system,vendor", f"--output_dir={work}"],
                    check=True)
     image = work / "vendor.img"
     verify(image, VENDOR)
     vendor = work / "vendor"
     vendor.mkdir()
-    # rdump tries to chown files as a non-root user. Android assigns ownership
-    # at packaging time. debugfs can return zero even on other dump failures.
-    dump = subprocess.run(["debugfs", "-R", f"rdump / {vendor}", image],
-                          stderr=subprocess.PIPE, text=True, check=True)
-    for line in dump.stderr.splitlines():
-        if not line.startswith(("debugfs ", "rdump: Operation not permitted while changing ownership of ",
-                                "dump_file: Operation not permitted while changing ownership of ")):
-            raise SystemExit(f"debugfs: {line}")
+    dump_image(image, "/", vendor)
+
+    image = work / "system.img"
+    verify(image, SYSTEM)
+    dump_image(image, "/system", work)
+    if not (work / "system/system_ext").is_dir():
+        raise SystemExit("Stock system dump is missing system_ext")
+    for name in ("payload.bin", "vendor.img", "system.img"):
+        (work / name).unlink()
 
 
 def main():
@@ -74,7 +87,7 @@ def main():
         work = Path(temp).resolve()
         if any(c.isspace() for c in str(work)):
             raise SystemExit("Use an Android build path without whitespace")
-        extract_vendor(args.stock, work)
+        extract_stock(args.stock, work)
         stage = work / "I01WD-blobs"
         subprocess.run(["./extract-vendor-blobs.py", work], cwd="device/asus/I01WD", check=True,
                        env=dict(os.environ, I01WD_VENDOR_STAGE=str(stage)))
@@ -82,10 +95,19 @@ def main():
         makefiles = ("Android.bp", "Android.mk", "I01WD-blobs-vendor.mk", "BoardConfigVendor.mk")
         if not all((stage / name).is_file() for name in makefiles):
             raise SystemExit("Incomplete vendor extraction; see extract-utils output above")
+        stock_list = Path("device/asus/I01WD/proprietary-files-stock-system.txt")
+        for line in stock_list.read_text().splitlines():
+            path = line.strip()
+            if not path or path.startswith("#"):
+                continue
+            path = path.removeprefix("-").split(";", 1)[0].split("|", 1)[0]
+            if not (stage / "proprietary" / path).is_file():
+                raise SystemExit(f"Missing stock system input: {path}")
         # Preserve the timestamps of identical inputs for incremental builds.
+        Path("vendor/asus").mkdir(parents=True, exist_ok=True)
         subprocess.run(["rsync", "-rcp", "--delay-updates", "--delete-delay",
                         f"{stage}/", "vendor/asus/I01WD-blobs/"], check=True)
-    print("ASUS WW-18.0610.2106.156: verified stock ZIP and vendor image; vendor inputs generated")
+    print("ASUS WW-18.0610.2106.156: verified stock ZIP, system and vendor images; inputs generated")
 
 
 if __name__ == "__main__":
