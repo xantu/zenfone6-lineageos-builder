@@ -348,7 +348,7 @@
   <project name="kernel/prebuilts/mainline/x86-64" path="kernel/prebuilts/mainline/x86_64" remote="aosp" revision="51a4241eb8c63ce034bfcd798d8dff8eaa8325d0" upstream="refs/tags/android-17.0.0_r2" dest-branch="refs/tags/android-17.0.0_r2" groups="pdk" clone-depth="1" />
   <project name="kernel/tests" remote="aosp" revision="bbc501af326dc8351cd6a6fa9efadcbce649d46f" upstream="refs/tags/android-17.0.0_r2" dest-branch="refs/tags/android-17.0.0_r2" groups="pdk,vts" />
   <project name="xantu/android_device_asus_sm8150-common" path="device/asus/sm8150-common" revision="fcfc4851c5c8fd9a20bd8ebfd0c593d5d05537f2" upstream="refs/heads/lineage-24.2" dest-branch="lineage-24.2" />
-  <project name="xantu/android_device_asus_I01WD" path="device/asus/I01WD" revision="1f561a12109427d150715de35a68b9ce644ee265" upstream="refs/heads/stock-only-experimental" dest-branch="stock-only-experimental" />
+  <project name="xantu/android_device_asus_I01WD" path="device/asus/I01WD" revision="1f561a12109427d150715de35a68b9ce644ee265" upstream="refs/heads/lineage-24.2" dest-branch="lineage-24.2" />
   <project name="xantu/android_kernel_asus_sm8150" path="kernel/asus/sm8150-l24" revision="b725a66edb5805987e24f85d7fef9f23f5476d88" upstream="refs/heads/zs630kl" dest-branch="zs630kl" />
   <project name="platform/art" path="art" remote="aosp" revision="747707d6ce1c145f2249f120c692e0aeb2b8a257" upstream="refs/tags/android-17.0.0_r2" dest-branch="refs/tags/android-17.0.0_r2" groups="pdk" />
   <project name="platform/bootable/libbootloader" path="bootable/libbootloader" remote="aosp" revision="b8c945e55a2e47eaa698f5f916c004bd83bcb811" upstream="refs/tags/android-17.0.0_r2" dest-branch="refs/tags/android-17.0.0_r2" groups="pdk,vts" />
