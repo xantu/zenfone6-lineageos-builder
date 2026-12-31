@@ -1037,6 +1037,7 @@
   <project name="platform/prebuilts/abi-dumps/ndk" path="prebuilts/abi-dumps/ndk" remote="aosp" revision="4e094ebbfbc2824add9781a93247bdc07334ea22" groups="pdk-cw-fs,pdk-fs" clone-depth="1" />
   <project name="platform/prebuilts/abi-dumps/platform" path="prebuilts/abi-dumps/platform" remote="aosp" revision="ef217c4b8e3b217fb32938a4ddb016afc2c53dc0" groups="pdk-cw-fs,pdk-fs" clone-depth="1" />
   <project name="platform/prebuilts/abi-dumps/vndk" path="prebuilts/abi-dumps/vndk" remote="aosp" revision="323441eaf866f31548025ea544432e9285e441fc" groups="pdk-cw-fs,pdk-fs" clone-depth="1" />
+  <project name="platform/prebuilts/android-emulator" path="prebuilts/android-emulator" remote="aosp" revision="5ce9a15a4352b4eab26caa4131f0aa0be926788c" groups="pdk-fs" clone-depth="1" />
   <project name="platform/prebuilts/asuite" path="prebuilts/asuite" remote="aosp" revision="f7c894b12c39ad8ca93f43776e1cece37ef026b2" groups="pdk" clone-depth="1" />
   <project name="platform/prebuilts/bazel/common" path="prebuilts/bazel/common" remote="aosp" revision="e24e8ba7c6deed0e2e9c36ad6f255437acd98e0d" groups="pdk" clone-depth="1" />
   <project name="platform/prebuilts/build-tools" path="prebuilts/build-tools" remote="aosp" revision="9b6c8c6a2f582a9d7817fd8275c8014959c60cc4" groups="pdk,sysui-studio" clone-depth="1" />
