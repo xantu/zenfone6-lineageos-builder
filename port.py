@@ -53,6 +53,10 @@ def main():
             raise SystemExit(f"{project}: expected revision {pins[project]}")
     pending = []
     for project, patch in patches.items():
+        if args.command in ("apply", "unapply"):
+            # Rewriting files leaves stale stat data behind, which makes
+            # "git apply --index" treat unchanged content as modified.
+            git(project, "update-index", "-q", "--refresh")
         if args.command == "verify":
             verify(project, patch)
         elif args.command == "unapply":
