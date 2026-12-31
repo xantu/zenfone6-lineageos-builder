@@ -27,12 +27,15 @@ def verify(path, expected):
 
 def dump_image(image, source, destination):
     # debugfs may return zero despite dump errors. Non-root chown failures are
-    # expected because Android assigns ownership during image packaging.
+    # expected because Android assigns ownership during image packaging. User
+    # namespaces (rootless containers) report them as "Invalid argument".
     dump = subprocess.run(["debugfs", "-R", f"rdump {source} {destination}", image],
                           stderr=subprocess.PIPE, text=True, check=True)
+    ownership = tuple(f"{command}: {error} while changing ownership of "
+                      for command in ("rdump", "dump_file")
+                      for error in ("Operation not permitted", "Invalid argument"))
     for line in dump.stderr.splitlines():
-        if not line.startswith(("debugfs ", "rdump: Operation not permitted while changing ownership of ",
-                                "dump_file: Operation not permitted while changing ownership of ")):
+        if not line.startswith(("debugfs ", *ownership)):
             raise SystemExit(f"debugfs: {line}")
 
 
