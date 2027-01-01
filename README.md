@@ -8,58 +8,45 @@ This port was 100% vibe coded. Use at your own risk. I highly recommend **not** 
 
 ## Download
 
-Prebuilt ZIPs are on the
+Get these from the
 [releases page](https://github.com/xantu/zenfone6-lineageos-builder/releases/latest):
 
-- `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL.zip`: without Google apps
-- `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`: with MindTheGapps
+- One ROM ZIP (check it with its `.sha256sum` file):
+  - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL.zip`: without Google apps
+  - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`: with MindTheGapps
+    (no separate GApps install needed)
+- `boot.img`: Lineage Recovery
+- `copy-partitions-20261011-xantu-signed.zip`: LineageOS's
+  [copy-partitions](https://wiki.lineageos.org/devices/I01WD/install/) script,
+  re-signed so this ROM's recovery accepts it
 
 ## Install on the phone
 
 For **I01WD / ZS630KL only**, with an unlocked bootloader and ASUS Android 11
-WW firmware `18.0610.2106.156`. Install current
-[Android Platform Tools](https://developer.android.com/tools/releases/platform-tools),
-`unzip`, `xz` and [payload-dumper-go](https://github.com/ssut/payload-dumper-go#installation).
-**Back up everything: a clean install erases internal storage. Do not relock
-the bootloader.**
+firmware `18.0610.2106.156`. You need the current
+[Android Platform Tools](https://developer.android.com/tools/releases/platform-tools).
+**This erases all data on the phone. Do not relock the bootloader.**
 
-1. Download a ROM and its `.zip.sha256sum` from the releases page. Choose
-   `-gapps.zip` for Google apps; no separate GApps install is needed.
-   Verify and extract it (replace the example filename):
+1. Power off the phone, then hold **Volume Up + Power** to enter Fastboot Mode
+   and connect it to your computer via USB. Flash the recovery:
 
    ```sh
-   rom=lineage-24.0-20270101-xantu-UNOFFICIAL-gapps.zip
-   sha256sum -c "$rom.sha256sum" &&
-   unzip -p "$rom" payload.bin > payload.bin &&
-   payload-dumper-go -p boot,dtbo,system,vendor,vbmeta -o images payload.bin
+   fastboot flash boot boot.img
    ```
 
-2. Power off, hold **Volume Up + Power** to enter Fastboot Mode, and connect USB.
-   Run `fastboot devices` and substitute your phone's serial below.
-   In Bash, flash the extracted images to slot A:
-
-   ```sh
-   serial=YOUR_ZENFONE6_SERIAL
-   (
-       set -e
-       for partition in boot dtbo system vendor vbmeta; do
-           fastboot -s "$serial" flash "${partition}_a" "images/$partition.img"
-       done
-       fastboot -s "$serial" set_active a
-   )
-   ```
-
-   **Stop on any error.** Do not boot Android yet or flash other partitions.
-   These steps leave slot B and bootloader/modem firmware unchanged.
-
-3. On the phone, select **Recovery mode** with the volume buttons and Power.
-   The flashed `boot.img` includes Lineage Recovery. Select **Factory reset >
-   Format data / factory reset**, then **Reboot system now** and complete setup.
-   Recovery handles userdata and encryption-metadata formatting; separate
-   `fastboot format` commands are unnecessary.
+2. Use the volume buttons to select **Recovery mode** and press Power.
+3. Copy the firmware to the other slot (only needed once): select
+   **Apply update > Apply from ADB** and run
+   `adb -d sideload copy-partitions-20261011-xantu-signed.zip`.
+   Then select **Advanced > Reboot to recovery**.
+4. Select **Factory reset > Format data / factory reset**.
+5. Return to the main menu, select **Apply update > Apply from ADB** and run
+   `adb -d sideload lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`
+   (or the plain ZIP). Wait for "Install completed with status 0".
+6. Select **Reboot system now**. The first boot can take a few minutes.
 
 A clean install is required when changing ROMs, signing keys or GApps variants.
-In-place updates are not yet validated; use these clean-install steps for now.
+Updating an installed build in place is not validated yet.
 
 ## Features
 
@@ -83,9 +70,6 @@ In-place updates are not yet validated; use these clean-install steps for now.
 - VoLTE and Wi-Fi calling
 - Motion sensors occasionally time out when the camera starts
 - Legacy Google hotword enrollment helpers crash
-- A/B updates are not qualified: fastboot reported slot A unsuccessful even
-  after Android fully booted. Boot-success marking and slot fallback need
-  investigation before relying on repeated reboots or OTA updates.
 
 **Not tested yet**: ANT+, aptX, USB OTG, microSD, NFC, 
 MMS, USB/Bluetooth tethering, long-term battery life
@@ -131,6 +115,18 @@ The flashable ZIP and its `.sha256sum` appear in `lineage-cache/roms/`.
 The UTC date is used in the version name. Rebuilding on the same day replaces
 that day's matching output only after successful packaging. Development/key
 options do not change the filename; keep development outputs separate.
+
+Recovery only installs ZIPs signed with the same keys, so install your own
+build with the `boot.img` extracted from your ZIP using
+[payload-dumper-go](https://github.com/ssut/payload-dumper-go):
+
+```sh
+unzip -p ROM.zip payload.bin > payload.bin
+payload-dumper-go -p boot payload.bin
+```
+
+Also sign copy-partitions with your `lineage-cache/keys/releasekey`
+(`signapk.jar -w`).
 
 **Options** (after the image name): `--userdebug` enables a development build;
 `--test-keys` skips release signing and uses the public development keys.
