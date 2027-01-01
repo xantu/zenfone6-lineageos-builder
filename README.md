@@ -14,6 +14,53 @@ Prebuilt ZIPs are on the
 - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL.zip`: without Google apps
 - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`: with MindTheGapps
 
+## Install on the phone
+
+For **I01WD / ZS630KL only**, with an unlocked bootloader and ASUS Android 11
+WW firmware `18.0610.2106.156`. Install current
+[Android Platform Tools](https://developer.android.com/tools/releases/platform-tools),
+`unzip`, `xz` and [payload-dumper-go](https://github.com/ssut/payload-dumper-go#installation).
+**Back up everything: a clean install erases internal storage. Do not relock
+the bootloader.**
+
+1. Download a ROM and its `.zip.sha256sum` from the releases page. Choose
+   `-gapps.zip` for Google apps; no separate GApps install is needed.
+   Verify and extract it (replace the example filename):
+
+   ```sh
+   rom=lineage-24.0-20270101-xantu-UNOFFICIAL-gapps.zip
+   sha256sum -c "$rom.sha256sum" &&
+   unzip -p "$rom" payload.bin > payload.bin &&
+   payload-dumper-go -p boot,dtbo,system,vendor,vbmeta -o images payload.bin
+   ```
+
+2. Power off, hold **Volume Up + Power** to enter Fastboot Mode, and connect USB.
+   Run `fastboot devices` and substitute your phone's serial below.
+   In Bash, flash the extracted images to slot A:
+
+   ```sh
+   serial=YOUR_ZENFONE6_SERIAL
+   (
+       set -e
+       for partition in boot dtbo system vendor vbmeta; do
+           fastboot -s "$serial" flash "${partition}_a" "images/$partition.img"
+       done
+       fastboot -s "$serial" set_active a
+   )
+   ```
+
+   **Stop on any error.** Do not boot Android yet or flash other partitions.
+   These steps leave slot B and bootloader/modem firmware unchanged.
+
+3. On the phone, select **Recovery mode** with the volume buttons and Power.
+   The flashed `boot.img` includes Lineage Recovery. Select **Factory reset >
+   Format data / factory reset**, then **Reboot system now** and complete setup.
+   Recovery handles userdata and encryption-metadata formatting; separate
+   `fastboot format` commands are unnecessary.
+
+A clean install is required when changing ROMs, signing keys or GApps variants.
+In-place updates are not yet validated; use these clean-install steps for now.
+
 ## Features
 
 **Working**
@@ -67,13 +114,7 @@ and build fixes for the old kernel.
    SHA-256:
    `69b14a70b3daa3ee1bd0c66dd81da3847250f9df85ce5d7cf1fbc2705b6a1c01`
 
-2. Pull the builder image:
-
-   ```sh
-   docker pull ghcr.io/xantu/zenfone6-lineageos-builder
-   ```
-
-3. Create a cache directory, then run:
+2. Create a cache directory, then run:
 
    ```sh
    mkdir -p lineage-cache
@@ -87,14 +128,6 @@ The flashable ZIP and its `.sha256sum` appear in `lineage-cache/roms/`.
 The UTC date is used in the version name. Rebuilding on the same day replaces
 that day's matching output only after successful packaging. Development/key
 options do not change the filename; keep development outputs separate.
-
-**Signing**: the default is a `user` build with freshly generated private
-release keys for APKs, APEXes, OTA/payload signing and AVB. Keys are generated
-only when missing, and reused from `lineage-cache/keys/`. Back up this directory
-securely: losing or changing the keys prevents normal signed updates. Private
-keys are unencrypted for unattended builds; never publish them or put them in
-Git, the image or a release. ASUS/Google presigned packages retain their original
-signatures. Each builder generates different keys.
 
 **Options** (after the image name): `--userdebug` enables a development build;
 `--test-keys` skips release signing and uses the public development keys.
@@ -167,10 +200,3 @@ in the packaging command (no key generation needed).
 
 `port.py` applies the patches without committing them. Run
 `python3 .repo/manifests/port.py unapply` before a later `repo sync`.
-
-## License
-
-Original builder code is licensed under the [MIT license](LICENSE).
-Upstream code and patches to it retain their upstream licenses; the device
-trees, kernel, ASUS proprietary files and Google apps are not relicensed by
-this repository's MIT license.
