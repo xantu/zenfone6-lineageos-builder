@@ -8,5 +8,6 @@
 !docker-build.sh
 !extract-stock.py
 !integrate-gapps.py
+!release_keys.py
 !patch-motor.py
 !port.py
