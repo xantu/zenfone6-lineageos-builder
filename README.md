@@ -54,7 +54,7 @@ Updating an installed build in place is not validated yet.
 
 - Boot, display, touch, adaptive brightness, double-tap to wake
 - Gesture navigation with per-edge back gesture off switch and adjustable
-  back gesture height (Settings > System > Navigation mode > Gesture settings)
+  back gesture height (Settings > System > Gestures > Navigation mode > gear icon)
 - Flip camera (automatic and manual angle)
 - Photo and video with main and ultrawide cameras
 - Fingerprint sensor
