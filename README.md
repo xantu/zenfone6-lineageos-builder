@@ -14,16 +14,6 @@ Prebuilt ZIPs are on the
 - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL.zip`: without Google apps
 - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`: with MindTheGapps
 
-New releases are `user` builds signed with this builder's private release keys. They need
-an unlocked bootloader. To build the ROM yourself instead, see
-[Build with Docker](#build-with-docker).
-
-The new release-signed `user` ZIPs have passed build/signature checks but are
-not yet boot-tested. The feature list below reflects earlier `userdebug` builds.
-
-Changing from the old test-key builds (or another builder's keys) requires a
-clean installation and a data wipe; back up first. Do not relock the bootloader.
-
 ## Features
 
 **Working**
@@ -69,9 +59,7 @@ and build fixes for the old kernel.
 
 ## Build with Docker
 
-**Requirements**: x86-64 Linux with Docker, **32 GB RAM plus swap**
-(at least 16 GiB of available swap recommended).
-You will need roughly **400 GB of free disk space**.
+**Requirements**: x86-64 Linux with Docker, **48 GB RAM** (I was building it with 32 GB RAM and 16 GB swap) and around **350 GB free disk space**.
 
 1. Download the full ASUS stock OTA
    `UL-ASUS_I01WD-ASUS-18.0610.2106.156-1.1.1-user.zip` from
@@ -110,23 +98,7 @@ signatures. Each builder generates different keys.
 
 **Options** (after the image name): `--userdebug` enables a development build;
 `--test-keys` skips release signing and uses the public development keys.
-Both are opt-in and can be combined. Use `--no-swap` with Docker's equal memory
-and memory-plus-swap limits to forbid swapping for this container only:
-
-```sh
-docker run --rm --memory=32g --memory-swap=32g \
-    --mount "type=bind,src=$PWD/lineage-cache,dst=/work" \
-    --mount "type=bind,src=$PWD/UL-ASUS_I01WD-ASUS-18.0610.2106.156-1.1.1-user.zip,dst=/stock.zip,readonly" \
-    ghcr.io/xantu/zenfone6-lineageos-builder --no-swap
-```
-
-This requires cgroup v2. The builder checks the zero-swap limit rather than
-disabling host swap. Compilation defaults to eight jobs. On our 32 GB host,
-zero-swap rebuilds were OOM-killed during Soong analysis (one at about 28 GiB;
-a second hit a 24 GiB cap even with incremental analysis disabled).
-32 GB without swap is **not verified as sufficient**; keep swap available for
-normal builds. The command above is an optional no-swap experiment, not a
-guaranteed working configuration.
+Both are opt-in and can be combined. Compilation defaults to eight jobs.
 
 **With Google apps**: download the latest Android 17 ARM64 MindTheGapps zip from https://wiki.lineageos.org/gapps/,
 mount it and add `--with-gapps` after the image name:
@@ -195,3 +167,10 @@ in the packaging command (no key generation needed).
 
 `port.py` applies the patches without committing them. Run
 `python3 .repo/manifests/port.py unapply` before a later `repo sync`.
+
+## License
+
+Original builder code is licensed under the [MIT license](LICENSE).
+Upstream code and patches to it retain their upstream licenses; the device
+trees, kernel, ASUS proprietary files and Google apps are not relicensed by
+this repository's MIT license.

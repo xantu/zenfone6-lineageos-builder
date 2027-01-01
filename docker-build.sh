@@ -5,7 +5,6 @@ output=/output
 mode=managed
 with_gapps=false
 test_keys=false
-no_swap=false
 export TARGET_BUILD_VARIANT=user
 for arg in "$@"; do
     case "$arg" in
@@ -13,33 +12,10 @@ for arg in "$@"; do
         --with-gapps) [[ $with_gapps == false ]] && { with_gapps=true; continue; } ;;
         --userdebug) [[ $TARGET_BUILD_VARIANT == user ]] && { export TARGET_BUILD_VARIANT=userdebug; continue; } ;;
         --test-keys) [[ $test_keys == false ]] && { test_keys=true; continue; } ;;
-        --no-swap) [[ $no_swap == false ]] && { no_swap=true; continue; } ;;
     esac
-    echo "Usage: docker run [mounts] IMAGE [--offline] [--with-gapps] [--userdebug] [--test-keys] [--no-swap]" >&2
+    echo "Usage: docker run [mounts] IMAGE [--offline] [--with-gapps] [--userdebug] [--test-keys]" >&2
     exit 1
 done
-
-if [[ $no_swap == true ]]; then
-    cgroup=$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)
-    bounded=false
-    path="/sys/fs/cgroup${cgroup:-}"
-    while [[ $path == /sys/fs/cgroup* ]]; do
-        if [[ -r $path/memory.swap.max && $(cat "$path/memory.swap.max") == 0 ]]; then
-            bounded=true
-            break
-        fi
-        [[ $path == /sys/fs/cgroup ]] && break
-        path=${path%/*}
-    done
-    # Docker can expose the container's cgroup directly at the mount root.
-    if [[ -r /sys/fs/cgroup/memory.swap.max && $(cat /sys/fs/cgroup/memory.swap.max) == 0 ]]; then
-        bounded=true
-    fi
-    if [[ $bounded != true ]]; then
-        echo "--no-swap requires a cgroup v2 zero-swap limit: use docker run --memory=32g --memory-swap=32g" >&2
-        exit 1
-    fi
-fi
 
 if (( EUID == 0 )); then
     workspace=/work
