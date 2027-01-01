@@ -1,51 +1,71 @@
 diff --git a/core/java/com/android/internal/policy/GestureNavigationSettingsObserver.java b/core/java/com/android/internal/policy/GestureNavigationSettingsObserver.java
-index 260619ec0..0fd031169 100644
+index 260619ec0..19f9edeac 100644
 --- a/core/java/com/android/internal/policy/GestureNavigationSettingsObserver.java
 +++ b/core/java/com/android/internal/policy/GestureNavigationSettingsObserver.java
-@@ -34,6 +34,13 @@ import android.util.TypedValue;
+@@ -34,6 +34,14 @@ import android.util.TypedValue;
   * @hide
   */
  public class GestureNavigationSettingsObserver extends ContentObserver {
 +    /**
-+     * Vertical extent of the back gesture area above the bottom gesture area:
++     * Vertical extent of the left/right back gesture area above the bottom gesture area:
 +     * 0 = full height, 1 = 1/2, 2 = 1/3, 3 = 1/6 of the display height.
 +     */
-+    public static final String BACK_GESTURE_HEIGHT = "back_gesture_height";
++    public static final String BACK_GESTURE_HEIGHT_LEFT = "back_gesture_height_left";
++    public static final String BACK_GESTURE_HEIGHT_RIGHT = "back_gesture_height_right";
 +    private static final int[] BACK_GESTURE_HEIGHT_DIVISORS = {1, 2, 3, 6};
 +
      private Context mContext;
      private Runnable mOnChangeRunnable;
      private Handler mMainHandler;
-@@ -74,6 +81,9 @@ public class GestureNavigationSettingsObserver extends ContentObserver {
+@@ -74,6 +82,12 @@ public class GestureNavigationSettingsObserver extends ContentObserver {
              r.registerContentObserver(
                      Settings.Secure.getUriFor(Settings.Secure.USER_SETUP_COMPLETE),
                      false, this, UserHandle.USER_ALL);
 +            r.registerContentObserver(
-+                    Settings.Secure.getUriFor(BACK_GESTURE_HEIGHT),
++                    Settings.Secure.getUriFor(BACK_GESTURE_HEIGHT_LEFT),
++                    false, this, UserHandle.USER_ALL);
++            r.registerContentObserver(
++                    Settings.Secure.getUriFor(BACK_GESTURE_HEIGHT_RIGHT),
 +                    false, this, UserHandle.USER_ALL);
              DeviceConfig.addOnPropertiesChangedListener(
                      DeviceConfig.NAMESPACE_SYSTEMUI,
                      runnable -> mMainHandler.post(runnable),
-@@ -96,6 +106,9 @@ public class GestureNavigationSettingsObserver extends ContentObserver {
+@@ -96,6 +110,12 @@ public class GestureNavigationSettingsObserver extends ContentObserver {
              r.registerContentObserver(
                      Settings.Secure.getUriFor(Settings.Secure.USER_SETUP_COMPLETE),
                      false, this);
 +            r.registerContentObserver(
-+                    Settings.Secure.getUriFor(BACK_GESTURE_HEIGHT),
++                    Settings.Secure.getUriFor(BACK_GESTURE_HEIGHT_LEFT),
++                    false, this);
++            r.registerContentObserver(
++                    Settings.Secure.getUriFor(BACK_GESTURE_HEIGHT_RIGHT),
 +                    false, this);
              DeviceConfig.addOnPropertiesChangedListener(
                      DeviceConfig.NAMESPACE_SYSTEMUI,
                      runnable -> mMainHandler.post(runnable),
-@@ -160,6 +173,16 @@ public class GestureNavigationSettingsObserver extends ContentObserver {
+@@ -160,6 +180,29 @@ public class GestureNavigationSettingsObserver extends ContentObserver {
          return (int) (getUnscaledInset(userRes) * scale);
      }
  
 +    /**
-+     * Returns the divisor of the display height that limits the back gesture area (1 = full).
++     * Returns the divisor of the display height that limits the left back gesture area
++     * (1 = full).
 +     */
-+    public int getBackGestureHeightDivisor() {
++    public int getLeftBackGestureHeightDivisor() {
++        return getBackGestureHeightDivisor(BACK_GESTURE_HEIGHT_LEFT);
++    }
++
++    /**
++     * Returns the divisor of the display height that limits the right back gesture area
++     * (1 = full).
++     */
++    public int getRightBackGestureHeightDivisor() {
++        return getBackGestureHeightDivisor(BACK_GESTURE_HEIGHT_RIGHT);
++    }
++
++    private int getBackGestureHeightDivisor(String key) {
 +        final int index = Settings.Secure.getIntForUser(mContext.getContentResolver(),
-+                BACK_GESTURE_HEIGHT, 0, UserHandle.USER_CURRENT);
++                key, 0, UserHandle.USER_CURRENT);
 +        return index >= 0 && index < BACK_GESTURE_HEIGHT_DIVISORS.length
 +                ? BACK_GESTURE_HEIGHT_DIVISORS[index] : 1;
 +    }
@@ -54,43 +74,50 @@ index 260619ec0..0fd031169 100644
          String SUWTheme = SystemProperties.get("setupwizard.theme", "");
          boolean isExpressiveThemeEnabled = SUWTheme.equals("glif_expressive")
 diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
-index 8a083c19a..8680f441b 100644
+index 8a083c19a..775f16f53 100644
 --- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
 +++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
-@@ -247,6 +247,8 @@ public class EdgeBackGestureHandler {
+@@ -247,6 +247,9 @@ public class EdgeBackGestureHandler {
      private int mEdgeWidthRight;
      // The bottom gesture area height
      private float mBottomGestureHeight;
-+    // Divisor of the display height limiting the back gesture area (1 = full height)
-+    private int mEdgeHeightDivisor = 1;
++    // Divisors of the display height limiting the left/right back gesture area (1 = full height)
++    private int mEdgeHeightDivisorLeft = 1;
++    private int mEdgeHeightDivisorRight = 1;
      // The slop to distinguish between horizontal and vertical motion
      private float mTouchSlop;
      // The threshold for back swipe full progress.
-@@ -579,6 +581,7 @@ public class EdgeBackGestureHandler {
+@@ -579,6 +582,10 @@ public class EdgeBackGestureHandler {
          Resources res = mNavigationModeController.getCurrentUserContext().getResources();
          mEdgeWidthLeft = mGestureNavigationSettingsObserver.getLeftSensitivity(res);
          mEdgeWidthRight = mGestureNavigationSettingsObserver.getRightSensitivity(res);
-+        mEdgeHeightDivisor = mGestureNavigationSettingsObserver.getBackGestureHeightDivisor();
++        mEdgeHeightDivisorLeft =
++                mGestureNavigationSettingsObserver.getLeftBackGestureHeightDivisor();
++        mEdgeHeightDivisorRight =
++                mGestureNavigationSettingsObserver.getRightBackGestureHeightDivisor();
          final boolean previousForcedVisible = mIsButtonForcedVisible;
          mIsButtonForcedVisible =
                  mGestureNavigationSettingsObserver.areNavigationButtonForcedVisible();
-@@ -1027,6 +1030,11 @@ public class EdgeBackGestureHandler {
+@@ -1027,6 +1034,13 @@ public class EdgeBackGestureHandler {
          if (y >= (mDisplaySize.y - mBottomGestureHeight)) {
              return false;
          }
-+        // Disallow above the user-configured back gesture height
-+        if (mEdgeHeightDivisor > 1 && y < (mDisplaySize.y - mBottomGestureHeight
-+                - (float) mDisplaySize.y / mEdgeHeightDivisor)) {
++        // Disallow above the user-configured back gesture height of this edge
++        final int heightDivisor = x < mDisplaySize.x / 2
++                ? mEdgeHeightDivisorLeft : mEdgeHeightDivisorRight;
++        if (heightDivisor > 1 && y < (mDisplaySize.y - mBottomGestureHeight
++                - (float) mDisplaySize.y / heightDivisor)) {
 +            return false;
 +        }
          // If the point is way too far (twice the margin), it is
          // not interesting to us for logging purposes, nor we
          // should process it.  Simply return false and keep
-@@ -1419,6 +1427,7 @@ public class EdgeBackGestureHandler {
+@@ -1419,6 +1433,8 @@ public class EdgeBackGestureHandler {
          pw.println("  mMLModelThreshold=" + mMLModelThreshold);
          pw.println("  mTouchSlop=" + mTouchSlop);
          pw.println("  mBottomGestureHeight=" + mBottomGestureHeight);
-+        pw.println("  mEdgeHeightDivisor=" + mEdgeHeightDivisor);
++        pw.println("  mEdgeHeightDivisorLeft=" + mEdgeHeightDivisorLeft);
++        pw.println("  mEdgeHeightDivisorRight=" + mEdgeHeightDivisorRight);
          pw.println("  mPredictionLog=" + String.join("\n", mPredictionLog));
          pw.println("  mGestureLogInsideInsets=" + String.join("\n", mGestureLogInsideInsets));
          pw.println("  mGestureLogOutsideInsets=" + String.join("\n", mGestureLogOutsideInsets));
