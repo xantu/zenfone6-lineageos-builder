@@ -83,6 +83,9 @@ In-place updates are not yet validated; use these clean-install steps for now.
 - VoLTE and Wi-Fi calling
 - Motion sensors occasionally time out when the camera starts
 - Legacy Google hotword enrollment helpers crash
+- A/B updates are not qualified: fastboot reported slot A unsuccessful even
+  after Android fully booted. Boot-success marking and slot fallback need
+  investigation before relying on repeated reboots or OTA updates.
 
 **Not tested yet**: ANT+, aptX, USB OTG, microSD, NFC, 
 MMS, USB/Bluetooth tethering, long-term battery life
