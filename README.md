@@ -39,7 +39,9 @@ Bootloader needs to be unlocked and firmware `18.0610.2106.156` needs to be inst
 4. Select **Factory reset > Format data / factory reset**.
 5. Return to the main menu, select **Apply update > Apply from ADB** and run
    `adb -d sideload lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD-gapps.zip`
-   (or the plain ZIP). Wait for "Install completed with status 0".
+   (or the plain ZIP). After "Step 2/2", the recovery asks whether to reboot
+   to recovery to install additional packages; this means the installation
+   succeeded. Select **No**.
 6. Select **Reboot system now**. The first boot can take a few minutes.
 
 ## Features
