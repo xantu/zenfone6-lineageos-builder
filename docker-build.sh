@@ -4,14 +4,42 @@ port=/opt/i01wd
 output=/output
 mode=managed
 with_gapps=false
+test_keys=false
+no_swap=false
+export TARGET_BUILD_VARIANT=user
 for arg in "$@"; do
     case "$arg" in
         --offline) [[ $mode == managed ]] && { mode=offline; continue; } ;;
         --with-gapps) [[ $with_gapps == false ]] && { with_gapps=true; continue; } ;;
+        --userdebug) [[ $TARGET_BUILD_VARIANT == user ]] && { export TARGET_BUILD_VARIANT=userdebug; continue; } ;;
+        --test-keys) [[ $test_keys == false ]] && { test_keys=true; continue; } ;;
+        --no-swap) [[ $no_swap == false ]] && { no_swap=true; continue; } ;;
     esac
-    echo "Usage: docker run [mounts] IMAGE [--offline] [--with-gapps]" >&2
+    echo "Usage: docker run [mounts] IMAGE [--offline] [--with-gapps] [--userdebug] [--test-keys] [--no-swap]" >&2
     exit 1
 done
+
+if [[ $no_swap == true ]]; then
+    cgroup=$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)
+    bounded=false
+    path="/sys/fs/cgroup${cgroup:-}"
+    while [[ $path == /sys/fs/cgroup* ]]; do
+        if [[ -r $path/memory.swap.max && $(cat "$path/memory.swap.max") == 0 ]]; then
+            bounded=true
+            break
+        fi
+        [[ $path == /sys/fs/cgroup ]] && break
+        path=${path%/*}
+    done
+    # Docker can expose the container's cgroup directly at the mount root.
+    if [[ -r /sys/fs/cgroup/memory.swap.max && $(cat /sys/fs/cgroup/memory.swap.max) == 0 ]]; then
+        bounded=true
+    fi
+    if [[ $bounded != true ]]; then
+        echo "--no-swap requires a cgroup v2 zero-swap limit: use docker run --memory=32g --memory-swap=32g" >&2
+        exit 1
+    fi
+fi
 
 if (( EUID == 0 )); then
     workspace=/work
@@ -117,7 +145,7 @@ for arch in arm arm64; do
     )
 done
 python3 "$port/extract-stock.py" /stock.zip
-export TARGET_UNOFFICIAL_BUILD_ID="docker$(date -u +%Y%m%d%H%M%S)"
+export TARGET_UNOFFICIAL_BUILD_ID=xantu
 bash "$port/build.sh" android-smali smali-baksmali zipalign
 motor_tools
 python3 "$port/patch-motor.py"
@@ -133,11 +161,17 @@ fi
 ota=${packages[0]##*/}
 (cd "$product"; unzip -tq "$ota"; sha256sum -c "$ota.sha256sum")
 if [[ $with_gapps == true ]]; then
-    python3 /opt/i01wd/integrate-gapps.py /gapps.zip --base-ota "$ota" --output "$output"
-    exit
+    gapps_args=(/gapps.zip)
+else
+    gapps_args=()
 fi
-# The build's OTA names can share an inode. Export an independent copy.
-cp --reflink=auto "$product/$ota" "$product/$ota.sha256sum" "$output/"
-cd "$output"
-sha256sum -c "$ota.sha256sum"
-echo "Built $output/$ota"
+if [[ $mode == managed ]]; then
+    sign_args=(--keys /work/keys)
+else
+    sign_args=(--keys /output/keys)
+fi
+if [[ $test_keys == true ]]; then
+    sign_args=(--test-keys)
+fi
+python3 "$port/integrate-gapps.py" "${gapps_args[@]}" --base-ota "$ota" \
+    --output "$output" "${sign_args[@]}"

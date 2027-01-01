@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Integrate a pinned MindTheGapps ZIP into an I01WD OTA before signing."""
+"""Package an I01WD OTA with reusable release keys and optional MindTheGapps."""
 
 import argparse
 import hashlib
@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+
+import release_keys
 
 
 ANDROID = Path.cwd()
@@ -35,17 +37,25 @@ def run(tool, *args, capture_output=False):
                           check=True, text=True, capture_output=capture_output)
 
 
-def stage_gapps(target, gapps, base):
-    meta = target / "META"
-    system = target / "SYSTEM"
-    product_props = system / "product/etc/build.prop"
-    props = product_props.read_text()
+def set_version(target, base, version):
+    props_path = target / "SYSTEM/product/etc/build.prop"
+    props = props_path.read_text()
     display = base.split(".", 1)[0] + "-" + base.split("-", 1)[1]
-    for key, version in (("ro.lineage.version", base), ("ro.lineage.display.version", display)):
-        old = f"{key}={version}\n"
+    new_display = version.split(".", 1)[0] + "-" + version.split("-", 1)[1]
+    for key, old_version, new_version in (
+        ("ro.lineage.version", base, version),
+        ("ro.lineage.display.version", display, new_display),
+    ):
+        old = f"{key}={old_version}\n"
         if props.count(old) != 1:
             raise ValueError(f"Unexpected base build: missing {old.strip()}")
-        props = props.replace(old, old.replace("-I01WD", "-gapps-I01WD"))
+        props = props.replace(old, f"{key}={new_version}\n")
+    props_path.write_text(props)
+
+
+def stage_gapps(target, gapps):
+    meta = target / "META"
+    system = target / "SYSTEM"
     system_props = (system / "build.prop").read_text().splitlines()
     if not {"ro.build.version.sdk=37", "ro.product.cpu.abi=arm64-v8a"}.issubset(system_props):
         raise ValueError("Expected an ARM64 Android 17 base")
@@ -87,7 +97,6 @@ def stage_gapps(target, gapps, base):
                       f'container_certificate="PRESIGNED" container_private_key="PRESIGNED" '
                       f'partition="{path.parts[1]}"', file=apexkeys)
 
-    product_props.write_text(props)
     with (meta / "filesystem_config.txt").open("a") as config:
         for path, mode in sorted(fs_entries.items()):
             print(f"{path} 0 0 {mode} capabilities=0x0", file=config)
@@ -95,53 +104,100 @@ def stage_gapps(target, gapps, base):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("gapps", type=Path)
+    parser.add_argument("gapps", type=Path, nargs="?")
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--base-ota")
     parser.add_argument("--output", type=Path)
+    signing = parser.add_mutually_exclusive_group()
+    signing.add_argument("--keys", type=Path)
+    signing.add_argument("--test-keys", action="store_true")
     args = parser.parse_args()
-    if not args.gapps.is_file() or sha256(args.gapps) != GAPPS_SHA256:
+    if args.gapps is not None and (not args.gapps.is_file() or sha256(args.gapps) != GAPPS_SHA256):
         parser.exit(1, f"Mount the unmodified {GAPPS_NAME} at {args.gapps} "
                        f"(expected SHA-256 {GAPPS_SHA256}).\n")
     if args.check_only:
+        if args.gapps is None:
+            parser.error("--check-only requires a GApps ZIP")
         return
-    match = re.fullmatch(r"lineage-(\d+\.\d+-\d{8}-UNOFFICIAL(?:-[A-Za-z0-9]+)?-I01WD)\.zip",
+    match = re.fullmatch(r"lineage-(\d+\.\d+)-(\d{8})-UNOFFICIAL-xantu-I01WD\.zip",
                          args.base_ota or "")
     if not match or args.output is None:
         parser.error("integration needs --base-ota with the new OTA filename and --output")
-    base = match[1]
-    final_ota = args.output / f"lineage-{base.removesuffix('-I01WD')}-gapps-I01WD.zip"
+    base = args.base_ota.removeprefix("lineage-").removesuffix(".zip")
+    version = f"{match[1]}-{match[2]}-xantu-UNOFFICIAL"
+    if args.gapps is not None:
+        version += "-gapps"
+    final_ota = args.output / f"lineage-{version}.zip"
+    keys = (args.keys or args.output.parent / "keys").resolve()
+    args.output.mkdir(parents=True, exist_ok=True)
     if final_ota.exists():
-        raise FileExistsError(final_ota)
-    with tempfile.TemporaryDirectory(prefix=".gapps-", dir=args.output) as temp:
+        print(f"Replacing {final_ota} after successful packaging", flush=True)
+    with tempfile.TemporaryDirectory(prefix=".package-", dir=args.output) as temp:
         temp = Path(temp)
         target = temp / "target"
         shutil.copytree(TARGET_FILES, target, symlinks=True)
-        stage_gapps(target, args.gapps, base)
+        set_version(target, base, version)
+        if args.gapps is not None:
+            stage_gapps(target, args.gapps)
         for image in ("system.img", "vbmeta.img"):
             (target / "IMAGES" / image).unlink()
+
+        # Do not trust the upstream public recovery certificate in a release.
+        if not args.test_keys:
+            misc = target / "META/misc_info.txt"
+            misc.write_text(re.sub(r"^extra_recovery_keys=.*$", "extra_recovery_keys=",
+                                   misc.read_text(), flags=re.MULTILINE))
 
         # Releasetools scans PRODUCT/apex even when product is inside system.
         product = target / "PRODUCT"
         product.mkdir()
         (product / "apex").symlink_to("../SYSTEM/product/apex")
         run("add_img_to_target_files", "-p", HOST, "--add_missing", target)
-        (product / "apex").unlink()
-        product.rmdir()
-        if b"com.google.android.gmssystem" not in (target / "META/apex_info.pb").read_bytes():
+        if args.gapps is not None and b"com.google.android.gmssystem" not in (target / "META/apex_info.pb").read_bytes():
             raise ValueError("Google Play services APEX missing from target metadata")
 
-        images = target / "IMAGES"
+        target_zip = temp / "target_files.zip"
+        run("soong_zip", "-L", "0", "-d", "-C", target, "-D", target, "-o", target_zip)
+        package_key = ANDROID / "build/make/target/product/security/testkey"
+        if not args.test_keys:
+            release_keys.generate(target, keys)
+            sign_args = ["-o", "-p", str(HOST)]
+            for source, dest in release_keys.certificate_mappings(target, keys).items():
+                sign_args.extend(["-k", f"{source}={dest}"])
+            for name, dest in release_keys.payload_mappings(target, keys).items():
+                sign_args.extend(["--extra_apex_payload_key", f"{name}={dest}"])
+            sign_args.extend(["--avb_vbmeta_key", str(keys / "avb.pem"),
+                              "--avb_vbmeta_algorithm", "SHA256_RSA4096"])
+            if "build_type=userdebug\n" in (target / "META/misc_info.txt").read_text():
+                sign_args.append("--allow_gsi_debug_sepolicy")
+            signed_zip = temp / "signed-target_files.zip"
+            run("sign_target_files_apks", *sign_args, target_zip, signed_zip)
+            target_zip = signed_zip
+            package_key = keys / "releasekey"
+
+        images = temp / "verify"
+        images.mkdir()
+        with zipfile.ZipFile(target_zip) as archive:
+            for image in ("boot", "dtbo", "system", "vendor", "vbmeta"):
+                with archive.open(f"IMAGES/{image}.img") as source, \
+                        (images / f"{image}.img").open("wb") as dest:
+                    shutil.copyfileobj(source, dest)
+            props = archive.read("SYSTEM/product/etc/build.prop").decode()
+            if f"ro.lineage.version={version}\n" not in props:
+                raise ValueError("Packaged version does not match the OTA name")
+            expected_tag = "test-keys" if args.test_keys else "release-keys"
+            if f"ro.build.tags={expected_tag}\n" not in archive.read("SYSTEM/build.prop").decode():
+                raise ValueError(f"Expected {expected_tag} in signed target files")
         vbmeta = run("avbtool", "info_image", "--image", images / "vbmeta.img", capture_output=True)
         if not re.search(r"^Flags:\s+0$", vbmeta.stdout, re.MULTILINE):
             raise ValueError("Expected AVB with verification and hashtrees enabled")
         run("avbtool", "verify_image", "--image", images / "vbmeta.img", "--key",
-            ANDROID / "external/avb/test/data/testkey_rsa4096.pem")
-        run("host_init_verifier", target / "SYSTEM/product/etc/init/gapps.rc")
-        target_zip = temp / "target_files.zip"
-        run("soong_zip", "-L", "0", "-d", "-C", target, "-D", target, "-o", target_zip)
+            (ANDROID / "external/avb/test/data/testkey_rsa4096.pem"
+             if args.test_keys else keys / "avb.pem"))
+        if args.gapps is not None:
+            run("host_init_verifier", target / "SYSTEM/product/etc/init/gapps.rc")
         ota = temp / final_ota.name
-        run("ota_from_target_files", "-p", HOST, target_zip, ota)
+        run("ota_from_target_files", "-p", HOST, "-k", package_key, target_zip, ota)
         with zipfile.ZipFile(ota) as archive:
             bad_entry = archive.testzip()
             if bad_entry is not None:

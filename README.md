@@ -11,12 +11,15 @@ This port was 100% vibe coded. Use at your own risk. I highly recommend **not** 
 Prebuilt ZIPs are on the
 [releases page](https://github.com/xantu/zenfone6-lineageos-builder/releases/latest):
 
-- `...-I01WD.zip`: LineageOS without Google apps
-- `...-gapps-I01WD.zip`: LineageOS with MindTheGapps included
+- `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL.zip`: without Google apps
+- `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`: with MindTheGapps
 
-Both are `userdebug` builds signed with the public Android test keys. They need
+New releases are `user` builds signed with this builder's private release keys. They need
 an unlocked bootloader. To build the ROM yourself instead, see
 [Build with Docker](#build-with-docker).
+
+Changing from the old test-key builds (or another builder's keys) requires a
+clean installation and a data wipe; back up first. Do not relock the bootloader.
 
 ## Features
 
@@ -88,6 +91,31 @@ and build fixes for the old kernel.
    ```
 
 The flashable ZIP and its `.sha256sum` appear in `lineage-cache/roms/`.
+The UTC date is used in the version name. Rebuilding the same variant on the
+same day replaces that day's output only after successful packaging.
+
+**Signing**: the default is a `user` build with freshly generated private
+release keys for APKs, APEXes, OTA/payload signing and AVB. Keys are generated
+only when missing, and reused from `lineage-cache/keys/`. Back up this directory
+securely: losing or changing the keys prevents normal signed updates. Private
+keys are unencrypted for unattended builds; never publish them or put them in
+Git, the image or a release. ASUS/Google presigned packages retain their original
+signatures. Each builder generates different keys.
+
+**Options** (after the image name): `--userdebug` enables a development build;
+`--test-keys` skips release signing and uses the public development keys.
+Both are opt-in and can be combined. Use `--no-swap` with Docker's equal memory
+and memory-plus-swap limits to forbid swapping for this container only:
+
+```sh
+docker run --rm --memory=32g --memory-swap=32g \
+    --mount "type=bind,src=$PWD/lineage-cache,dst=/work" \
+    --mount "type=bind,src=$PWD/UL-ASUS_I01WD-ASUS-18.0610.2106.156-1.1.1-user.zip,dst=/stock.zip,readonly" \
+    ghcr.io/xantu/zenfone6-lineageos-builder --no-swap
+```
+
+This requires cgroup v2. The builder checks the zero-swap limit rather than
+disabling host swap. Compilation defaults to eight jobs.
 
 **With Google apps**: download the latest Android 17 ARM64 MindTheGapps zip from https://wiki.lineageos.org/gapps/,
 mount it and add `--with-gapps` after the image name:
@@ -120,22 +148,39 @@ git -C external/chromium-webview/prebuilt/arm lfs pull
 git -C external/chromium-webview/prebuilt/arm64 lfs pull
 python3 .repo/manifests/port.py apply --all-pins
 
+export TARGET_BUILD_VARIANT=user TARGET_UNOFFICIAL_BUILD_ID=xantu
 stock=/absolute/path/to/UL-ASUS_I01WD-ASUS-18.0610.2106.156-1.1.1-user.zip
 python3 .repo/manifests/extract-stock.py "$stock"
 bash .repo/manifests/build.sh android-smali smali-baksmali zipalign
 export JAVA_HOME="$PWD/prebuilts/jdk/jdk21/linux-x86"
 export PATH="$JAVA_HOME/bin:$PWD/out/host/linux-x86/bin:$PATH"
 python3 .repo/manifests/patch-motor.py
-TARGET_UNOFFICIAL_BUILD_ID=local1 bash .repo/manifests/build.sh bacon
+bash .repo/manifests/build.sh bacon
+
+# Generate once and validate/reuse on later builds; store outside the source tree.
+keys=/absolute/private/path/to/i01wd-keys
+python3 .repo/manifests/release_keys.py --keys "$keys"
+mkdir -p roms
+python3 .repo/manifests/integrate-gapps.py \
+    --base-ota lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD.zip \
+    --keys "$keys" --output "$PWD/roms"
 ```
 
-The ROM is written to `out/target/product/I01WD/`. For a GApps build, run this
-afterwards from the same directory and shell:
+Use the actual date in `--base-ota`. Unsigned/development intermediates remain
+in `out/target/product/I01WD/`; distribute only the final signed ZIP in `roms/`.
+The packaging command signs target files with `sign_target_files_apks -o`,
+replaces APK/APEX and AVB keys, then uses `ota_from_target_files -k` to sign
+the OTA and A/B payload. For GApps, use the same command with the GApps ZIP:
 
 ```sh
 python3 .repo/manifests/integrate-gapps.py /path/to/MindTheGapps-17.0.0-arm64-20261127_104311.zip \
-    --base-ota lineage-24.0-<date>-UNOFFICIAL-local1-I01WD.zip --output /path/to/output-dir
+    --base-ota lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD.zip \
+    --keys "$keys" --output "$PWD/roms"
 ```
+
+For development, set `TARGET_BUILD_VARIANT=userdebug` before compilation.
+To opt out of release signing, replace `--keys "$keys"` with `--test-keys`
+in the packaging command (no key generation needed).
 
 `port.py` applies the patches without committing them. Run
 `python3 .repo/manifests/port.py unapply` before a later `repo sync`.
