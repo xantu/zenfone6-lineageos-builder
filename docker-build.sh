@@ -45,7 +45,7 @@ if [[ ! -r /stock.zip ]]; then
     exit 1
 fi
 if [[ $with_gapps == true ]]; then
-    python3 /opt/i01wd/integrate-gapps.py --check-only /gapps.zip
+    python3 /opt/i01wd/package-rom.py --check-only /gapps.zip
 fi
 export HOME
 HOME=$(mktemp -d)
@@ -149,5 +149,5 @@ fi
 if [[ $test_keys == true ]]; then
     sign_args=(--test-keys)
 fi
-python3 "$port/integrate-gapps.py" "${gapps_args[@]}" --base-ota "$ota" \
+python3 "$port/package-rom.py" "${gapps_args[@]}" --base-ota "$ota" \
     --output "$output" "${sign_args[@]}"

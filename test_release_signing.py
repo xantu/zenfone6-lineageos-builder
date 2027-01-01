@@ -9,7 +9,7 @@ import unittest
 import release_keys
 
 
-spec = importlib.util.spec_from_file_location("package_rom", Path(__file__).with_name("integrate-gapps.py"))
+spec = importlib.util.spec_from_file_location("package_rom", Path(__file__).with_name("package-rom.py"))
 package_rom = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package_rom)
 

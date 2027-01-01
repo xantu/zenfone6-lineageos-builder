@@ -179,7 +179,7 @@ bash .repo/manifests/build.sh bacon
 keys=/absolute/private/path/to/i01wd-keys
 python3 .repo/manifests/release_keys.py --keys "$keys"
 mkdir -p roms
-python3 .repo/manifests/integrate-gapps.py \
+python3 .repo/manifests/package-rom.py \
     --base-ota "lineage-24.0-$(date -u +%Y%m%d)-UNOFFICIAL-xantu-I01WD.zip" \
     --keys "$keys" --output "$PWD/roms"
 ```
@@ -191,7 +191,7 @@ replaces APK/APEX and AVB keys, then uses `ota_from_target_files -k` to sign
 the OTA and A/B payload. For GApps, use the same command with the GApps ZIP:
 
 ```sh
-python3 .repo/manifests/integrate-gapps.py /path/to/MindTheGapps-17.0.0-arm64-20261127_104311.zip \
+python3 .repo/manifests/package-rom.py /path/to/MindTheGapps-17.0.0-arm64-20261127_104311.zip \
     --base-ota "lineage-24.0-$(date -u +%Y%m%d)-UNOFFICIAL-xantu-I01WD.zip" \
     --keys "$keys" --output "$PWD/roms"
 ```
