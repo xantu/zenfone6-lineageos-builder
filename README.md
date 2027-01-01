@@ -115,7 +115,8 @@ docker run --rm --memory=32g --memory-swap=32g \
 ```
 
 This requires cgroup v2. The builder checks the zero-swap limit rather than
-disabling host swap. Compilation defaults to eight jobs.
+disabling host swap. Compilation defaults to eight jobs. Soong's memory-heavy
+incremental-analysis cache is disabled; normal incremental compilation is kept.
 
 **With Google apps**: download the latest Android 17 ARM64 MindTheGapps zip from https://wiki.lineageos.org/gapps/,
 mount it and add `--with-gapps` after the image name:
