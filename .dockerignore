@@ -1,5 +1,6 @@
 **
 !Dockerfile
+!LICENSE
 !default.xml
 !patches/
 !patches/**/*.patch

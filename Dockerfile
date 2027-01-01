@@ -15,7 +15,7 @@ ENV HOME=/home/ubuntu LANG=C.UTF-8 GIT_TERMINAL_PROMPT=0
 FROM tools
 LABEL org.opencontainers.image.source="https://github.com/xantu/zenfone6-lineageos-builder"
 COPY default.xml ReceiverCompat.smali build.sh docker-build.sh extract-stock.py patch-motor.py port.py /opt/i01wd/
-COPY integrate-gapps.py release_keys.py /opt/i01wd/
+COPY integrate-gapps.py release_keys.py LICENSE /opt/i01wd/
 COPY patches/ /opt/i01wd/patches/
 WORKDIR /src
 ENTRYPOINT ["bash", "/opt/i01wd/docker-build.sh"]
