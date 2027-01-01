@@ -1,5 +1,8 @@
 import importlib.util
+import os
 from pathlib import Path
+import struct
+import subprocess
 import tempfile
 import unittest
 
@@ -66,6 +69,47 @@ class ReleaseSigningTest(unittest.TestCase):
                          {"runtime.apex": keys / "apex/bionic/apex/runtime.pem"})
         with self.assertRaisesRegex(ValueError, "Unsafe signing key path"):
             release_keys.key_path(keys, "certs", "../escape")
+
+    def test_whole_file_signature_and_tampering(self):
+        prefix = self.root / "releasekey"
+        release_keys.ensure_certificate(prefix)
+        key = self.root / "key.pem"
+        key.write_bytes(release_keys.openssl("pkey", "-inform", "DER",
+                                            "-in", f"{prefix}.pk8"))
+        content = self.root / "content"
+        content.write_bytes(b"PK" + b"signed OTA content" * 20)
+        signature = self.root / "signature"
+        cert = Path(f"{prefix}.x509.pem")
+        release_keys.openssl("cms", "-sign", "-binary", "-in", content,
+                             "-signer", cert, "-inkey", key, "-outform", "DER",
+                             "-out", signature)
+        size = signature.stat().st_size + 6
+        ota = self.root / "ota.zip"
+        ota.write_bytes(content.read_bytes() + struct.pack("<H", size) +
+                        signature.read_bytes() + struct.pack("<HHH", size, 0xFFFF, size))
+        package_rom.verify_ota(ota, cert)
+        data = bytearray(ota.read_bytes())
+        data[10] ^= 1
+        ota.write_bytes(data)
+        with self.assertRaises(subprocess.CalledProcessError):
+            package_rom.verify_ota(ota, cert)
+
+    def test_default_user_and_opt_in_userdebug_lunch(self):
+        setup = self.root / "build/envsetup.sh"
+        setup.parent.mkdir()
+        setup.write_text(
+            'lunch() { printf "%s %s\\n" "$1" "$ZS630KL_BOOT_DIAGNOSTICS"; }\n'
+            'mka() { :; }\n')
+        env = dict(os.environ)
+        env.pop("TARGET_BUILD_VARIANT", None)
+        script = Path(__file__).with_name("build.sh").resolve()
+        result = subprocess.run(["bash", script], cwd=self.root, env=env,
+                                check=True, text=True, capture_output=True)
+        self.assertEqual(result.stdout.strip(), "lineage_I01WD-cp2a-user false")
+        env["TARGET_BUILD_VARIANT"] = "userdebug"
+        result = subprocess.run(["bash", script], cwd=self.root, env=env,
+                                check=True, text=True, capture_output=True)
+        self.assertEqual(result.stdout.strip(), "lineage_I01WD-cp2a-userdebug true")
 
 
 if __name__ == "__main__":

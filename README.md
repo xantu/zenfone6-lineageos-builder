@@ -91,8 +91,9 @@ and build fixes for the old kernel.
    ```
 
 The flashable ZIP and its `.sha256sum` appear in `lineage-cache/roms/`.
-The UTC date is used in the version name. Rebuilding the same variant on the
-same day replaces that day's output only after successful packaging.
+The UTC date is used in the version name. Rebuilding on the same day replaces
+that day's matching output only after successful packaging. Development/key
+options do not change the filename; keep development outputs separate.
 
 **Signing**: the default is a `user` build with freshly generated private
 release keys for APKs, APEXes, OTA/payload signing and AVB. Keys are generated
@@ -167,7 +168,7 @@ keys=/absolute/private/path/to/i01wd-keys
 python3 .repo/manifests/release_keys.py --keys "$keys"
 mkdir -p roms
 python3 .repo/manifests/integrate-gapps.py \
-    --base-ota lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD.zip \
+    --base-ota "lineage-24.0-$(date -u +%Y%m%d)-UNOFFICIAL-xantu-I01WD.zip" \
     --keys "$keys" --output "$PWD/roms"
 ```
 
@@ -179,7 +180,7 @@ the OTA and A/B payload. For GApps, use the same command with the GApps ZIP:
 
 ```sh
 python3 .repo/manifests/integrate-gapps.py /path/to/MindTheGapps-17.0.0-arm64-20261127_104311.zip \
-    --base-ota lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD.zip \
+    --base-ota "lineage-24.0-$(date -u +%Y%m%d)-UNOFFICIAL-xantu-I01WD.zip" \
     --keys "$keys" --output "$PWD/roms"
 ```
 

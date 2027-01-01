@@ -152,13 +152,13 @@ python3 "$port/patch-motor.py"
 bash "$port/build.sh" bacon
 
 product=out/target/product/I01WD
-shopt -s nullglob
-packages=("$product"/lineage-*-UNOFFICIAL-"$TARGET_UNOFFICIAL_BUILD_ID"-I01WD.zip)
-if [[ ${#packages[@]} != 1 ]]; then
-    echo "Expected exactly one new I01WD OTA for $TARGET_UNOFFICIAL_BUILD_ID" >&2
+props="$product/obj/PACKAGING/target_files_intermediates/lineage_I01WD-target_files/SYSTEM/product/etc/build.prop"
+version=$(awk -F= '$1 == "ro.lineage.version" {print $2}' "$props")
+ota="lineage-$version.zip"
+if [[ ! $version =~ ^[0-9]+\.[0-9]+-[0-9]{8}-UNOFFICIAL-xantu-I01WD$ || ! -f $product/$ota ]]; then
+    echo "Missing or unexpected I01WD OTA for the built version: $version" >&2
     exit 1
 fi
-ota=${packages[0]##*/}
 (cd "$product"; unzip -tq "$ota"; sha256sum -c "$ota.sha256sum")
 if [[ $with_gapps == true ]]; then
     gapps_args=(/gapps.zip)

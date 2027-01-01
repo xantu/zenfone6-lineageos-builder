@@ -7,6 +7,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -51,6 +52,33 @@ def set_version(target, base, version):
             raise ValueError(f"Unexpected base build: missing {old.strip()}")
         props = props.replace(old, f"{key}={new_version}\n")
     props_path.write_text(props)
+
+
+def verify_ota(ota, certificate):
+    """Verify the recovery whole-file signature against the selected OTA key."""
+    length = ota.stat().st_size
+    with ota.open("rb") as stream:
+        stream.seek(-6, os.SEEK_END)
+        signature_start, magic, comment_size = struct.unpack("<HHH", stream.read(6))
+        if magic != 0xFFFF or not 6 < signature_start <= comment_size < length - 22:
+            raise ValueError("Invalid OTA signature footer")
+        with tempfile.TemporaryDirectory(dir=ota.parent) as temp:
+            temp = Path(temp)
+            stream.seek(length - signature_start)
+            (temp / "signature").write_bytes(stream.read(signature_start - 6))
+            stream.seek(0)
+            remaining = length - comment_size - 2
+            with (temp / "content").open("wb") as content:
+                while remaining:
+                    chunk = stream.read(min(remaining, 1024 * 1024))
+                    if not chunk:
+                        raise ValueError("Truncated signed OTA")
+                    content.write(chunk)
+                    remaining -= len(chunk)
+            release_keys.openssl("cms", "-verify", "-binary", "-inform", "DER",
+                                 "-in", temp / "signature", "-content", temp / "content",
+                                 "-nointern", "-certfile", certificate, "-CAfile", certificate,
+                                 "-purpose", "any", "-out", os.devnull)
 
 
 def stage_gapps(target, gapps):
@@ -202,6 +230,7 @@ def main():
             bad_entry = archive.testzip()
             if bad_entry is not None:
                 raise ValueError(f"Bad OTA ZIP member: {bad_entry}")
+        verify_ota(ota, Path(f"{package_key}.x509.pem"))
         digest = sha256(ota)
         ota.replace(final_ota)
         final_ota.with_suffix(".zip.sha256sum").write_text(f"{digest}  {final_ota.name}\n")
