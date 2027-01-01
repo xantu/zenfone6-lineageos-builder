@@ -55,11 +55,10 @@ Bootloader needs to be unlocked and firmware `18.0610.2106.156` needs to be inst
 - Notification LED
 - Smart Key
 - Wi-Fi, Bluetooth (aptX, LDAC), NFC, ANT+
-- Mobile data, calls and SMS
+- Mobile data, calls, SMS
 - GPS, compass, rotation, proximity
 - Speakers, earpiece, microphone, 3.5 mm and USB-C headphones
 - File-based encryption, SELinux enforcing, Verified Boot
-- Optional Google apps (MindTheGapps), integrated at build time
 
 **Not working / known issues**
 
