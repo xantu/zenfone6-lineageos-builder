@@ -66,7 +66,7 @@ and build fixes for the old kernel.
 
 ## Build with Docker
 
-**Requirements**: x86-64 Linux with Docker and **32 GB RAM**. You will need roughly **400 GB of free disk space**.
+**Requirements**: x86-64 Linux with Docker, **32 GB RAM plus swap**. You will need roughly **400 GB of free disk space**.
 
 1. Download the full ASUS stock OTA
    `UL-ASUS_I01WD-ASUS-18.0610.2106.156-1.1.1-user.zip` from
@@ -115,8 +115,12 @@ docker run --rm --memory=32g --memory-swap=32g \
 ```
 
 This requires cgroup v2. The builder checks the zero-swap limit rather than
-disabling host swap. Compilation defaults to eight jobs. Soong's memory-heavy
-incremental-analysis cache is disabled; normal incremental compilation is kept.
+disabling host swap. Compilation defaults to eight jobs. On our 32 GB host,
+zero-swap rebuilds were OOM-killed during Soong analysis (one at about 28 GiB;
+a second hit a 24 GiB cap even with incremental analysis disabled).
+32 GB without swap is **not verified as sufficient**; keep swap available for
+normal builds. The command above is an optional no-swap experiment, not a
+guaranteed working configuration.
 
 **With Google apps**: download the latest Android 17 ARM64 MindTheGapps zip from https://wiki.lineageos.org/gapps/,
 mount it and add `--with-gapps` after the image name:
