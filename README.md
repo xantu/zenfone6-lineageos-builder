@@ -11,21 +11,18 @@ This port was 100% vibe coded. Use at your own risk. I highly recommend **not** 
 Get these from the
 [releases page](https://github.com/xantu/zenfone6-lineageos-builder/releases/latest):
 
-- One ROM ZIP (check it with its `.sha256sum` file):
+- One ROM ZIP:
   - `lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD.zip`: without Google apps
   - `lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD-gapps.zip`: with MindTheGapps
-    (no separate GApps install needed)
 - `boot.img`: Lineage Recovery
 - `copy-partitions-20261011-xantu-signed.zip`: LineageOS's
-  [copy-partitions](https://wiki.lineageos.org/devices/I01WD/install/) script,
+  [copy-partitions](https://wiki.lineageos.org/devices/I01WD/install/#ensuring-all-firmware-partitions-are-consistent) script,
   re-signed so this ROM's recovery accepts it
 
-## Install on the phone
+## Flashing
 
-For **I01WD / ZS630KL only**, with an unlocked bootloader and ASUS Android 11
-firmware `18.0610.2106.156`. You need the current
+Bootloader needs to be unlocked and firmware `18.0610.2106.156` needs to be installed. You need the current
 [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools).
-**This erases all data on the phone. Do not relock the bootloader.**
 
 1. Power off the phone, then hold **Volume Up + Power** to enter Fastboot Mode
    and connect it to your computer via USB. Flash the recovery:
@@ -45,23 +42,17 @@ firmware `18.0610.2106.156`. You need the current
    (or the plain ZIP). Wait for "Install completed with status 0".
 6. Select **Reboot system now**. The first boot can take a few minutes.
 
-A clean install is required when changing ROMs, signing keys or GApps variants.
-Updating an installed build in place is not validated yet.
-
 ## Features
 
 **Working**
 
 - Boot, display, touch, adaptive brightness, double-tap to wake
-- Gesture navigation with per-edge back gesture off switch and adjustable
-  back gesture height (Settings > System > Gestures > Navigation mode > gear icon)
 - Flip camera (automatic and manual angle)
 - Photo and video with main and ultrawide cameras
 - Fingerprint sensor
 - Notification LED
 - Smart Key
-- Wi-Fi, Bluetooth, ANT+ (install ANT Radio Service and ANT+ Plugins Service
-  from the Play Store)
+- Wi-Fi, Bluetooth (aptX, LDAC), NFC, ANT+
 - Mobile data, calls and SMS
 - GPS, compass, rotation, proximity
 - Speakers, earpiece, microphone, 3.5 mm and USB-C headphones
@@ -73,10 +64,6 @@ Updating an installed build in place is not validated yet.
 - VoLTE and Wi-Fi calling
 - Motion sensors occasionally time out when the camera starts
 - Legacy Google hotword enrollment helpers crash
-
-**Not tested yet**: aptX, USB OTG, microSD, NFC, 
-MMS, USB/Bluetooth tethering, long-term battery life
-and stability.
 
 ## Repositories
 
@@ -96,7 +83,7 @@ and build fixes for the old kernel.
 
 ## Build with Docker
 
-**Requirements**: x86-64 Linux with Docker, **48 GB RAM** (I was building it with 32 GB RAM and 16 GB swap) and around **350 GB free disk space**.
+**Requirements**: x86-64 Linux with Docker, **64 GB RAM/swap** (I was building it with 32 GB RAM and 32 GB swap) and around **400 GB free disk space**.
 
 1. Download the full ASUS stock OTA
    `UL-ASUS_I01WD-ASUS-18.0610.2106.156-1.1.1-user.zip` from
@@ -115,9 +102,6 @@ and build fixes for the old kernel.
    ```
 
 The flashable ZIP and its `.sha256sum` appear in `lineage-cache/roms/`.
-The UTC date is used in the version name. Rebuilding on the same day replaces
-that day's matching output only after successful packaging. Development/key
-options do not change the filename; keep development outputs separate.
 
 Recovery only installs ZIPs signed with the same keys, so install your own
 build with the `boot.img` extracted from your ZIP using
@@ -133,7 +117,6 @@ Also sign copy-partitions with your `lineage-cache/keys/releasekey`
 
 **Options** (after the image name): `--userdebug` enables a development build;
 `--test-keys` skips release signing and uses the public development keys.
-Both are opt-in and can be combined. Compilation defaults to eight jobs.
 
 **With Google apps**: download the latest Android 17 ARM64 MindTheGapps zip from https://wiki.lineageos.org/gapps/,
 mount it and add `--with-gapps` after the image name:
@@ -175,7 +158,6 @@ export PATH="$JAVA_HOME/bin:$PWD/out/host/linux-x86/bin:$PATH"
 python3 .repo/manifests/patch-motor.py
 bash .repo/manifests/build.sh bacon
 
-# Generate once and validate/reuse on later builds; store outside the source tree.
 keys=/absolute/private/path/to/i01wd-keys
 python3 .repo/manifests/release_keys.py --keys "$keys"
 mkdir -p roms
@@ -184,11 +166,7 @@ python3 .repo/manifests/package-rom.py \
     --keys "$keys" --output "$PWD/roms"
 ```
 
-Use the actual date in `--base-ota`. Unsigned/development intermediates remain
-in `out/target/product/I01WD/`; distribute only the final signed ZIP in `roms/`.
-The packaging command signs target files with `sign_target_files_apks -o`,
-replaces APK/APEX and AVB keys, then uses `ota_from_target_files -k` to sign
-the OTA and A/B payload. For GApps, use the same command with the GApps ZIP:
+For GApps, use the same command with the GApps ZIP:
 
 ```sh
 python3 .repo/manifests/package-rom.py /path/to/MindTheGapps-17.0.0-arm64-20261127_104311.zip \
