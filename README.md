@@ -18,6 +18,9 @@ New releases are `user` builds signed with this builder's private release keys. 
 an unlocked bootloader. To build the ROM yourself instead, see
 [Build with Docker](#build-with-docker).
 
+The new release-signed `user` ZIPs have passed build/signature checks but are
+not yet boot-tested. The feature list below reflects earlier `userdebug` builds.
+
 Changing from the old test-key builds (or another builder's keys) requires a
 clean installation and a data wipe; back up first. Do not relock the bootloader.
 
@@ -66,7 +69,9 @@ and build fixes for the old kernel.
 
 ## Build with Docker
 
-**Requirements**: x86-64 Linux with Docker, **32 GB RAM plus swap**. You will need roughly **400 GB of free disk space**.
+**Requirements**: x86-64 Linux with Docker, **32 GB RAM plus swap**
+(at least 16 GiB of available swap recommended).
+You will need roughly **400 GB of free disk space**.
 
 1. Download the full ASUS stock OTA
    `UL-ASUS_I01WD-ASUS-18.0610.2106.156-1.1.1-user.zip` from
