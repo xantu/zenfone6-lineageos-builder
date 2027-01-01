@@ -152,7 +152,7 @@ def main():
     if not match or args.output is None:
         parser.error("integration needs --base-ota with the new OTA filename and --output")
     base = args.base_ota.removeprefix("lineage-").removesuffix(".zip")
-    version = f"{match[1]}-{match[2]}-xantu-UNOFFICIAL"
+    version = base
     if args.gapps is not None:
         version += "-gapps"
     final_ota = args.output / f"lineage-{version}.zip"

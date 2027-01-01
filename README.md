@@ -12,8 +12,8 @@ Get these from the
 [releases page](https://github.com/xantu/zenfone6-lineageos-builder/releases/latest):
 
 - One ROM ZIP (check it with its `.sha256sum` file):
-  - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL.zip`: without Google apps
-  - `lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`: with MindTheGapps
+  - `lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD.zip`: without Google apps
+  - `lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD-gapps.zip`: with MindTheGapps
     (no separate GApps install needed)
 - `boot.img`: Lineage Recovery
 - `copy-partitions-20261011-xantu-signed.zip`: LineageOS's
@@ -41,7 +41,7 @@ firmware `18.0610.2106.156`. You need the current
    Then select **Advanced > Reboot to recovery**.
 4. Select **Factory reset > Format data / factory reset**.
 5. Return to the main menu, select **Apply update > Apply from ADB** and run
-   `adb -d sideload lineage-24.0-<YYYYMMDD>-xantu-UNOFFICIAL-gapps.zip`
+   `adb -d sideload lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD-gapps.zip`
    (or the plain ZIP). Wait for "Install completed with status 0".
 6. Select **Reboot system now**. The first boot can take a few minutes.
 

@@ -28,10 +28,10 @@ class ReleaseSigningTest(unittest.TestCase):
                     "ro.lineage.display.version=24-20270101-UNOFFICIAL-xantu-I01WD\n")
         for suffix in ("", "-gapps"):
             props.write_text(original)
-            version = "24.0-20270101-xantu-UNOFFICIAL" + suffix
+            version = base + suffix
             package_rom.set_version(self.root, base, version)
             self.assertIn(f"ro.lineage.version={version}\n", props.read_text())
-            self.assertIn(f"ro.lineage.display.version=24-20270101-xantu-UNOFFICIAL{suffix}\n",
+            self.assertIn(f"ro.lineage.display.version=24-20270101-UNOFFICIAL-xantu-I01WD{suffix}\n",
                           props.read_text())
         with self.assertRaisesRegex(ValueError, "Unexpected base build"):
             package_rom.set_version(self.root, "wrong-base", "wrong-version")
