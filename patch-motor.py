@@ -4,6 +4,7 @@
 import hashlib
 from pathlib import Path
 import re
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -86,6 +87,60 @@ def adapt_ant(smali):
     service.write_text(text.replace(old, new))
 
 
+def axml_strings(data, pool):
+    count, _, flags, start = struct.unpack_from("<IIII", data, pool + 8)
+    utf8 = flags & 0x100
+    strings = []
+    for i in range(count):
+        pos = pool + start + struct.unpack_from("<I", data, pool + 28 + 4 * i)[0]
+        if utf8:
+            pos += 2 if data[pos] & 0x80 else 1
+            length = data[pos]
+            if length & 0x80:
+                length = ((length & 0x7f) << 8) | data[pos + 1]
+                pos += 1
+            strings.append(data[pos + 1:pos + 1 + length].decode())
+        else:
+            length = struct.unpack_from("<H", data, pos)[0]
+            if length & 0x8000:
+                length = ((length & 0x7fff) << 16) | struct.unpack_from("<H", data, pos + 2)[0]
+                pos += 2
+            strings.append(data[pos + 2:pos + 2 + 2 * length].decode("utf-16-le"))
+    return strings
+
+
+def adapt_ant_manifest(manifest):
+    # ANT Radio Service has no UI to request the runtime permission, so make it install-time.
+    data = bytearray(manifest)
+    strings = resources = None
+    sites = []
+    pos = struct.unpack_from("<H", data, 2)[0]
+    while pos < len(data):
+        kind, header, size = struct.unpack_from("<HHI", data, pos)
+        if kind == 0x0001:
+            strings = axml_strings(data, pos)
+        elif kind == 0x0180:
+            resources = struct.unpack_from(f"<{(size - header) // 4}I", data, pos + header)
+        elif kind == 0x0102 and strings[struct.unpack_from("<I", data, pos + 20)[0]] == "permission":
+            start, attr_size, count = struct.unpack_from("<HHH", data, pos + 24)
+            attrs = {}
+            for i in range(count):
+                attr = pos + 16 + start + i * attr_size
+                name, raw = struct.unpack_from("<II", data, attr + 4)
+                if name < len(resources):
+                    attrs[resources[name]] = (attr, raw)
+            if strings[attrs[0x01010003][1]] == "com.dsi.ant.permission.ANTRADIO":
+                sites.append(attrs[0x01010009][0])
+        pos += size
+    if len(sites) != 1:
+        raise SystemExit(f"Expected one ANTRADIO permission definition, found {len(sites)}")
+    data_type, value = struct.unpack_from("<BI", data, sites[0] + 15)
+    if (data_type, value) != (0x11, 1):
+        raise SystemExit("ANTRADIO is not the expected dangerous permission")
+    struct.pack_into("<I", data, sites[0] + 16, 0)
+    return bytes(data)
+
+
 def verify_code(dex, work, expected, label):
     # DEX layout varies with assembly order. Compare all disassembled classes instead.
     check = work / "check"
@@ -101,7 +156,7 @@ def keep_entry(name):
     return name != "classes.dex" and not re.fullmatch(r"META-INF/(MANIFEST\.MF|CERT\.(SF|RSA))", name)
 
 
-def prepare(apk, original, adapted_code, adapt_code, label):
+def prepare(apk, original, adapted_code, adapt_code, label, manifest=None):
     with tempfile.TemporaryDirectory(dir=apk.parent) as scratch:
         work = Path(scratch)
         if hashlib.sha256(apk.read_bytes()).hexdigest() != original:
@@ -116,6 +171,12 @@ def prepare(apk, original, adapted_code, adapt_code, label):
             for entry in src.infolist():
                 if entry.filename == "classes.dex":
                     dest.write(dex, "classes.dex", compress_type=zipfile.ZIP_STORED)
+                elif manifest and entry.filename == "AndroidManifest.xml":
+                    adapt_manifest, adapted_manifest = manifest
+                    data = adapt_manifest(src.read(entry))
+                    if hashlib.sha256(data).hexdigest() != adapted_manifest:
+                        raise SystemExit(f"{label} manifest differs from the expected stock adaptation")
+                    dest.writestr(entry, data)
                 elif keep_entry(entry.filename):
                     dest.writestr(entry, src.read(entry))
         result = work / apk.name
@@ -133,7 +194,8 @@ def main():
     prepare(ANT,
             "9c3e9151e783eda0457f6a90ce1a6293072e7e172d56a9054ab56c421d0a39b3",
             "feb994ee31020fae64a9dc0b93a395b7f2ee5e9062aaac572be1fc0514c11890",
-            adapt_ant, "AntHalService")
+            adapt_ant, "AntHalService",
+            (adapt_ant_manifest, "da5c26e72480e9c01cedee80bb594845aa319e9f2a078a94f68b3b45e5bd2fdc"))
 
 
 if __name__ == "__main__":

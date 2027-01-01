@@ -53,12 +53,15 @@ Updating an installed build in place is not validated yet.
 **Working**
 
 - Boot, display, touch, adaptive brightness, double-tap to wake
+- Gesture navigation with per-edge back gesture off switch and adjustable
+  back gesture height (Settings > System > Navigation mode > Gesture settings)
 - Flip camera (automatic and manual angle)
 - Photo and video with main and ultrawide cameras
 - Fingerprint sensor
 - Notification LED
 - Smart Key
-- Wi-Fi, Bluetooth
+- Wi-Fi, Bluetooth, ANT+ (install ANT Radio Service and ANT+ Plugins Service
+  from the Play Store)
 - Mobile data, calls and SMS
 - GPS, compass, rotation, proximity
 - Speakers, earpiece, microphone, 3.5 mm and USB-C headphones
@@ -71,7 +74,7 @@ Updating an installed build in place is not validated yet.
 - Motion sensors occasionally time out when the camera starts
 - Legacy Google hotword enrollment helpers crash
 
-**Not tested yet**: ANT+, aptX, USB OTG, microSD, NFC, 
+**Not tested yet**: aptX, USB OTG, microSD, NFC, 
 MMS, USB/Bluetooth tethering, long-term battery life
 and stability.
 

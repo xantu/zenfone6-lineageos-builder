@@ -349,7 +349,7 @@
   <project name="kernel/tests" remote="aosp" revision="bbc501af326dc8351cd6a6fa9efadcbce649d46f" groups="pdk,vts" />
   <project name="xantu/android_device_asus_sm8150-common" path="device/asus/sm8150-common" revision="3d24c6783fb2e95cf6367c7da135797e965c1c21" />
   <project name="xantu/android_device_asus_I01WD" path="device/asus/I01WD" revision="1f561a12109427d150715de35a68b9ce644ee265" />
-  <project name="xantu/android_kernel_asus_sm8150" path="kernel/asus/sm8150-l24" revision="53284431fdaa9c4e52ab771a5f7f5de56e99b1bb" />
+  <project name="xantu/android_kernel_asus_sm8150" path="kernel/asus/sm8150-l24" revision="c647ed2ba455414b88151c444237365fec01e553" />
   <project name="LineageOS/android_art" path="art" revision="747707d6ce1c145f2249f120c692e0aeb2b8a257" groups="pdk" />
   <project name="platform/bootable/libbootloader" path="bootable/libbootloader" remote="aosp" revision="b8c945e55a2e47eaa698f5f916c004bd83bcb811" groups="pdk,vts" />
   <project name="platform/build/blueprint" path="build/blueprint" remote="aosp" revision="7f2058de8155b05ea3c3f8317d33bfe732cacf8b" groups="pdk,tradefed" />

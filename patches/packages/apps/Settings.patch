@@ -1,0 +1,238 @@
+diff --git a/res/values/cm_strings.xml b/res/values/cm_strings.xml
+index 8b8d9ff..bd0f168 100644
+--- a/res/values/cm_strings.xml
++++ b/res/values/cm_strings.xml
+@@ -191,4 +191,10 @@
+     <string name="face_enrolling_close_to_continue">Fold phone during setup</string>
+     <string name="face_enrolling_close_to_continue_description">The phone must be folded to set up or use Face Unlock</string>
+     <string name="face_enrolling_do_it_later">Do it later</string>
++
++    <!-- Gesture navigation back gesture height -->
++    <string name="back_height_title">Height</string>
++    <string name="back_height_low_label">Full</string>
++    <string name="back_height_high_label">Bottom</string>
++    <string name="back_height_summary">Part of the screen height, measured from the bottom, where the back gesture can be started.</string>
+ </resources>
+diff --git a/res/xml/gesture_navigation_settings.xml b/res/xml/gesture_navigation_settings.xml
+index 84e18ec..bdaca75 100644
+--- a/res/xml/gesture_navigation_settings.xml
++++ b/res/xml/gesture_navigation_settings.xml
+@@ -63,17 +63,26 @@
+             android:key="gesture_left_back_sensitivity"
+             android:title="@string/left_edge"
+             android:min="0"
+-            android:max="2"
+-            settings:textStart="@string/low_label"
++            android:max="3"
++            settings:textStart="@string/switch_off_text"
+             settings:textEnd="@string/high_label"/>
+ 
+         <com.android.settingslib.widget.SliderPreference
+             android:key="gesture_right_back_sensitivity"
+             android:title="@string/right_edge"
+             android:min="0"
+-            android:max="2"
+-            settings:textStart="@string/low_label"
++            android:max="3"
++            settings:textStart="@string/switch_off_text"
+             settings:textEnd="@string/high_label"/>
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="gesture_back_height"
++            android:title="@string/back_height_title"
++            android:summary="@string/back_height_summary"
++            android:min="0"
++            android:max="3"
++            settings:textStart="@string/back_height_low_label"
++            settings:textEnd="@string/back_height_high_label"/>
+     </PreferenceCategory>
+ 
+     <com.android.settingslib.widget.FooterPreference
+diff --git a/src/com/android/settings/gestures/BackGestureIndicatorDrawable.java b/src/com/android/settings/gestures/BackGestureIndicatorDrawable.java
+index b3a72d0..44eaf7b 100644
+--- a/src/com/android/settings/gestures/BackGestureIndicatorDrawable.java
++++ b/src/com/android/settings/gestures/BackGestureIndicatorDrawable.java
+@@ -52,6 +52,7 @@ public class BackGestureIndicatorDrawable extends Drawable {
+     private Paint mPaint = new Paint();
+     private boolean mReversed;
+ 
++    private int mHeightDivisor = 1;
+     private float mFinalWidth;
+     private float mCurrentWidth;
+     private float mWidthChangePerMs;
+@@ -117,8 +118,8 @@ public class BackGestureIndicatorDrawable extends Drawable {
+         mPaint.setColor(mContext.getResources().getColor(R.color.back_gesture_indicator));
+         mPaint.setAlpha(ALPHA_MAX);
+ 
+-        final int top = 0;
+         final int bottom = canvas.getHeight();
++        final int top = bottom - bottom / mHeightDivisor;
+         final int width = (int) mCurrentWidth;
+ 
+         Rect rect = new Rect(0, top, width, bottom);
+@@ -155,6 +156,14 @@ public class BackGestureIndicatorDrawable extends Drawable {
+         }
+     }
+ 
++    /**
++     * Limits the indicator to the bottom 1/divisor of the canvas height.
++     */
++    public void setHeightDivisor(int divisor) {
++        mHeightDivisor = Math.max(1, divisor);
++        invalidateSelf();
++    }
++
+     @VisibleForTesting
+     public int getWidth() {
+         return (int) mFinalWidth;
+diff --git a/src/com/android/settings/gestures/BackGestureIndicatorView.java b/src/com/android/settings/gestures/BackGestureIndicatorView.java
+index c60afd0..78b2466 100644
+--- a/src/com/android/settings/gestures/BackGestureIndicatorView.java
++++ b/src/com/android/settings/gestures/BackGestureIndicatorView.java
+@@ -82,6 +82,11 @@ public class BackGestureIndicatorView extends LinearLayout {
+         setSystemUiVisibility(visibility);
+     }
+ 
++    public void setIndicatorHeightDivisor(int divisor) {
++        mLeftDrawable.setHeightDivisor(divisor);
++        mRightDrawable.setHeightDivisor(divisor);
++    }
++
+     public void setIndicatorWidth(int width, boolean leftIndicator) {
+         BackGestureIndicatorDrawable indicator = leftIndicator ? mLeftDrawable : mRightDrawable;
+         indicator.setWidth(width);
+diff --git a/src/com/android/settings/gestures/GestureNavigationSettingsFragment.java b/src/com/android/settings/gestures/GestureNavigationSettingsFragment.java
+index b0f10b6..41281ef 100644
+--- a/src/com/android/settings/gestures/GestureNavigationSettingsFragment.java
++++ b/src/com/android/settings/gestures/GestureNavigationSettingsFragment.java
+@@ -26,6 +26,7 @@ import android.provider.Settings;
+ import android.view.Display;
+ import android.view.WindowManager;
+ 
++import com.android.internal.policy.GestureNavigationSettingsObserver;
+ import com.android.settings.R;
+ import com.android.settings.dashboard.DashboardFragment;
+ import com.android.settings.search.BaseSearchIndexProvider;
+@@ -51,6 +52,11 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
+ 
+     private static final String LEFT_EDGE_SEEKBAR_KEY = "gesture_left_back_sensitivity";
+     private static final String RIGHT_EDGE_SEEKBAR_KEY = "gesture_right_back_sensitivity";
++    private static final String HEIGHT_SEEKBAR_KEY = "gesture_back_height";
++    // Slider position 0 turns the edge off; positions 1..n map to config_backGestureInsetScales
++    private static final int EDGE_OFF_POSITION = 0;
++    // Matches the divisors in GestureNavigationSettingsObserver
++    private static final int[] BACK_GESTURE_HEIGHT_DIVISORS = {1, 2, 3, 6};
+     private static final String GESTURE_TUTORIAL_KEY = "assistant_gesture_navigation_tutorial";
+     final Intent mLaunchTutorialIntent =  new Intent(ACTION_GESTURE_SANDBOX)
+             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+@@ -86,6 +92,7 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
+ 
+         initSliderPreference(LEFT_EDGE_SEEKBAR_KEY);
+         initSliderPreference(RIGHT_EDGE_SEEKBAR_KEY);
++        initHeightSliderPreference();
+         initTutorialButton();
+     }
+ 
+@@ -93,6 +100,8 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
+     public void onResume() {
+         super.onResume();
+ 
++        mIndicatorView.setIndicatorHeightDivisor(
++                BACK_GESTURE_HEIGHT_DIVISORS[getHeightPosition()]);
+         mWindowManager.addView(mIndicatorView, mIndicatorView.getLayoutParams(
+                 getActivity().getWindow().getAttributes()));
+     }
+@@ -159,27 +168,81 @@ public class GestureNavigationSettingsFragment extends DashboardFragment {
+                 getContext().getContentResolver(), settingsKey, 1.0f);
+ 
+         // Find the closest value to initScale
+-        float minDistance = Float.MAX_VALUE;
+-        int minDistanceIndex = -1;
+-        for (int i = 0; i < mBackGestureInsetScales.length; i++) {
+-            float d = Math.abs(mBackGestureInsetScales[i] - initScale);
+-            if (d < minDistance) {
+-                minDistance = d;
+-                minDistanceIndex = i;
++        int position = EDGE_OFF_POSITION;
++        if (initScale > 0f) {
++            float minDistance = Float.MAX_VALUE;
++            for (int i = 0; i < mBackGestureInsetScales.length; i++) {
++                float d = Math.abs(mBackGestureInsetScales[i] - initScale);
++                if (d < minDistance) {
++                    minDistance = d;
++                    position = i + 1;
++                }
+             }
+         }
+-        pref.setValue(minDistanceIndex);
+-        pref.setSliderStateDescription(formatStateDescription(pref, minDistanceIndex));
++        pref.setMax(mBackGestureInsetScales.length);
++        pref.setValue(position);
++        pref.setSliderStateDescription(formatEdgeStateDescription(pref, position));
+         pref.setOnPreferenceChangeListener((p, v) -> {
+-            final int width = (int) (mDefaultBackGestureInset * mBackGestureInsetScales[(int) v]);
++            final float scale = getEdgeScale((int) v);
++            final int width = (int) (mDefaultBackGestureInset * scale);
+             mIndicatorView.setIndicatorWidth(width, key == LEFT_EDGE_SEEKBAR_KEY);
+-            final float scale = mBackGestureInsetScales[(int) v];
+             Settings.Secure.putFloat(getContext().getContentResolver(), settingsKey, scale);
+-            pref.setSliderStateDescription(formatStateDescription(pref, (int) v));
++            pref.setSliderStateDescription(formatEdgeStateDescription(pref, (int) v));
+             return true;
+         });
+     }
+ 
++    private float getEdgeScale(int position) {
++        return position == EDGE_OFF_POSITION ? 0f : mBackGestureInsetScales[position - 1];
++    }
++
++    private CharSequence formatEdgeStateDescription(SliderPreference pref, int position) {
++        return position == EDGE_OFF_POSITION
++                ? getContext().getString(R.string.switch_off_text)
++                : formatStateDescription(pref, position);
++    }
++
++    private void initHeightSliderPreference() {
++        final SliderPreference pref = getPreferenceScreen().findPreference(HEIGHT_SEEKBAR_KEY);
++        pref.setUpdatesContinuously(true);
++        pref.setHapticFeedbackMode(SeekBarPreference.HAPTIC_FEEDBACK_MODE_ON_TICKS);
++        pref.setSliderIncrement(1);
++
++        final int position = getHeightPosition();
++        pref.setValue(position);
++        pref.setSliderStateDescription(formatHeightStateDescription(position));
++        pref.setOnPreferenceChangeListener((p, v) -> {
++            final int newPosition = (int) v;
++            mIndicatorView.setIndicatorHeightDivisor(BACK_GESTURE_HEIGHT_DIVISORS[newPosition]);
++            showCurrentEdgeIndicators();
++            Settings.Secure.putInt(getContext().getContentResolver(),
++                    GestureNavigationSettingsObserver.BACK_GESTURE_HEIGHT, newPosition);
++            pref.setSliderStateDescription(formatHeightStateDescription(newPosition));
++            return true;
++        });
++    }
++
++    private int getHeightPosition() {
++        return Math.max(0, Math.min(BACK_GESTURE_HEIGHT_DIVISORS.length - 1,
++                Settings.Secure.getInt(getContext().getContentResolver(),
++                        GestureNavigationSettingsObserver.BACK_GESTURE_HEIGHT, 0)));
++    }
++
++    private void showCurrentEdgeIndicators() {
++        final float left = Settings.Secure.getFloat(getContext().getContentResolver(),
++                Settings.Secure.BACK_GESTURE_INSET_SCALE_LEFT, 1.0f);
++        final float right = Settings.Secure.getFloat(getContext().getContentResolver(),
++                Settings.Secure.BACK_GESTURE_INSET_SCALE_RIGHT, 1.0f);
++        mIndicatorView.setIndicatorWidth((int) (mDefaultBackGestureInset * left), true);
++        mIndicatorView.setIndicatorWidth((int) (mDefaultBackGestureInset * right), false);
++    }
++
++    private CharSequence formatHeightStateDescription(int position) {
++        Locale curLocale = getContext().getResources().getConfiguration().getLocales().get(0);
++        return NumberFormat.getPercentInstance(curLocale).format(
++                1.0 / BACK_GESTURE_HEIGHT_DIVISORS[position]);
++    }
++
+     private CharSequence formatStateDescription(SliderPreference pref, int progress) {
+         Locale curLocale = getContext().getResources().getConfiguration().getLocales().get(0);
+         NumberFormat numberFormat = NumberFormat.getPercentInstance(curLocale);
