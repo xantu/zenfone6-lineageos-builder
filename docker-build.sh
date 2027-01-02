@@ -68,13 +68,15 @@ if [[ $mode == managed ]]; then
     flock -n 9 || { echo "Another build is using this cache" >&2; exit 1; }
     python3 "$port/extract-stock.py" --check-only /stock.zip
     port=/work/port
+    repo_url=https://github.com/xantu/zenfone6-lineageos.git
     if [[ ! -d $port/.git ]]; then
-        git clone --single-branch -b main https://github.com/xantu/zenfone6-lineageos-builder.git "$port"
+        git clone --single-branch -b main "$repo_url" "$port"
     else
         if ! git -C "$port" diff --quiet HEAD; then
             echo "The managed integration checkout at $port has local edits" >&2
             exit 1
         fi
+        git -C "$port" remote set-url origin "$repo_url"
         git -C "$port" fetch origin main
     fi
     output=/work/roms

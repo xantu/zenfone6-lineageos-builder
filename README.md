@@ -9,7 +9,7 @@ This port was 100% vibe coded. Use at your own risk. I highly recommend **not** 
 ## Download
 
 Get these from the
-[releases page](https://github.com/xantu/zenfone6-lineageos-builder/releases/latest):
+[releases page](https://github.com/xantu/zenfone6-lineageos/releases/latest):
 
 - One ROM ZIP:
   - `lineage-24.0-<YYYYMMDD>-UNOFFICIAL-xantu-I01WD.zip`: without Google apps
@@ -70,7 +70,7 @@ Bootloader needs to be unlocked and firmware `18.0610.2106.156` needs to be inst
 
 | Repository | Content | Origin |
 | --- | --- | --- |
-| [zenfone6-lineageos-builder](https://github.com/xantu/zenfone6-lineageos-builder) (this repo) | Pinned Repo manifest, patches for 10 LineageOS/AOSP projects, stock firmware extraction, Docker builder | New |
+| [zenfone6-lineageos](https://github.com/xantu/zenfone6-lineageos) (this repo) | Pinned Repo manifest, patches for 10 LineageOS/AOSP projects, stock firmware extraction, Docker builder | New |
 | [android_device_asus_I01WD](https://github.com/xantu/android_device_asus_I01WD) | Device tree | Fork of OmniROM's [zenfone6](https://github.com/omnirom/android_device_asus_zenfone6) tree (`android-14.0`), ported to LineageOS 24 |
 | [android_device_asus_sm8150-common](https://github.com/xantu/android_device_asus_sm8150-common) | Common SM8150 tree | Fork of OmniROM's [sm8150-common](https://github.com/omnirom/android_device_asus_sm8150-common) tree (`android-14.0`) |
 | [android_kernel_asus_sm8150](https://github.com/xantu/android_kernel_asus_sm8150) (`zs630kl`) | Linux 4.14.357 kernel | LineageOS's maintained [Xiaomi SM8150 kernel](https://github.com/LineageOS/android_kernel_xiaomi_sm8150) (`lineage-24.0`, OpenELA 4.14), with the ASUS ZS630KL drivers from ASUS's kernel source release and fixes from the LineageOS 17.1 and OmniROM ZenFone 6 kernels |
@@ -143,7 +143,7 @@ Set up a [LineageOS build environment](https://wiki.lineageos.org/devices/I01WD/
 Python 3.11+. Then, in an empty directory:
 
 ```sh
-repo init -u https://github.com/xantu/zenfone6-lineageos-builder.git -b main \
+repo init -u https://github.com/xantu/zenfone6-lineageos.git -b main \
     --git-lfs --depth=1 --partial-clone --clone-filter=blob:none
 GIT_LFS_SKIP_SMUDGE=1 repo sync -c -j4 --optimized-fetch --no-tags --no-clone-bundle
 git -C external/chromium-webview/prebuilt/arm lfs pull

@@ -26,5 +26,5 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.sha }}
+            ghcr.io/xantu/zenfone6-lineageos-builder:latest
+            ghcr.io/xantu/zenfone6-lineageos-builder:${{ github.sha }}
